@@ -8,9 +8,12 @@ import { MobileDrive } from '../features/browser/MobileDrive';
 import { MobileSettings, MobileTrash } from '../features/browser/MobileScreens';
 import { DesktopTrash } from '../features/browser/Trash';
 import { useIsMobile } from '../lib/useIsMobile';
+import { SharePage } from '../features/share/SharePage';
+import { SharedLinks } from '../features/share/SharedLinks';
 import { DesktopShell } from './desktop/DesktopShell';
 import { MobileShell } from './mobile/MobileShell';
 import { TransfersPanel } from '../features/upload/TransfersPanel';
+import { startLiveShareSync } from '../lib/share';
 import { loadFromCache, startBackgroundSync, syncNow, useDrive } from '../lib/drive/store';
 import { startAutoLock, useSession } from '../lib/session';
 import { retryPending } from '../lib/transfers';
@@ -26,7 +29,12 @@ function LockGuard({ children }: { children: React.ReactNode }) {
       await syncNow(); // then catch up in the background
       await retryPending();
     })();
-    return startBackgroundSync();
+    const stopSync = startBackgroundSync();
+    const stopLive = startLiveShareSync();
+    return () => {
+      stopSync();
+      stopLive();
+    };
   }, [phase]);
 
   if (phase === 'boot') return <Splash />;
@@ -97,9 +105,11 @@ export function App() {
       <Routes>
         <Route path="/setup" element={<Setup />} />
         <Route path="/unlock" element={<Unlock />} />
+        <Route path="/s/:id" element={<SharePage />} />
         <Route element={<Guard>{mobile ? <MobileShell /> : <DesktopShell />}</Guard>}>
           <Route path="/f/:folderId" element={mobile ? <MobileDrive /> : <DesktopDrive />} />
           <Route path="/trash" element={mobile ? <MobileTrash /> : <DesktopTrash />} />
+          <Route path="/shared" element={<SharedLinks mobile={mobile} />} />
           <Route
             path="/starred"
             element={mobile ? <MobileDrive starred /> : <DesktopDrive starred />}

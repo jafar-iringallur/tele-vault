@@ -20,6 +20,7 @@ export function Preview({
   onClose,
   onRename,
   onMove,
+  onShare,
 }: {
   files: DFile[];
   id: string;
@@ -27,6 +28,7 @@ export function Preview({
   onClose: () => void;
   onRename: (file: DFile) => void;
   onMove: (file: DFile) => void;
+  onShare: (file: DFile) => void;
 }) {
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
@@ -102,6 +104,7 @@ export function Preview({
       onClick: () => void setStarred([file.id], !file.favorite),
     },
     { label: 'Download', icon: 'download', onClick: () => void downloadToDevice(file) },
+    { label: 'Share', icon: 'link', onClick: () => onShare(file) },
     { label: 'Rename', icon: 'edit', onClick: () => onRename(file) },
     { label: 'Move to…', icon: 'move', onClick: () => onMove(file) },
     {

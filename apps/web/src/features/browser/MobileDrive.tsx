@@ -5,6 +5,7 @@ import { Sheet, SheetItem } from '../../components/Sheet';
 import { FileTile, FolderTile } from '../../components/Tiles';
 import { SORT_LABEL, useUi, type SortMode } from '../../lib/ui';
 import type { DFolder } from '../../lib/drive/store';
+import { ShareFor } from '../share/ShareDialog';
 import { MoveSheet } from './MoveDialog';
 import { MobileViewer } from './MobileViewer';
 import { EmptyState } from './Trash';
@@ -192,6 +193,11 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
             <Action icon="star" label="Star" onClick={() => void v.star(v.selected)} />
           )}
           <Action icon="download" label="Download" onClick={() => void v.download(v.selected)} />
+          <Action
+            icon="link"
+            label="Share"
+            onClick={() => v.setSharing(v.selected.length === 1 ? v.selected[0]! : v.selected)}
+          />
           {v.selected.length === 1 && (
             <Action icon="edit" label="Rename" onClick={() => void v.rename(v.selected[0]!)} />
           )}
@@ -225,6 +231,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
                 'Download',
                 () => void v.download([{ kind: 'folder', item: folderMenu }]),
               ],
+              ['link', 'Share', () => v.setSharing({ kind: 'folder', item: folderMenu })],
               ['edit', 'Rename', () => void v.rename({ kind: 'folder', item: folderMenu })],
               ['move', 'Move to…', () => v.setMoving([{ kind: 'folder', item: folderMenu }])],
             ] as const
@@ -258,6 +265,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
           onPick={v.moveTo}
         />
       )}
+      {v.sharing && <ShareFor target={v.sharing} onClose={() => v.setSharing(null)} />}
       {v.previewFile && (
         <MobileViewer
           files={v.subFiles.some((f) => f.id === v.previewFile!.id) ? v.subFiles : [v.previewFile]}
@@ -266,6 +274,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
           onClose={v.closePreview}
           onRename={(f) => void v.rename({ kind: 'file', item: f })}
           onMove={(f) => v.setMoving([{ kind: 'file', item: f }])}
+          onShare={(f) => v.setSharing({ kind: 'file', item: f })}
         />
       )}
     </div>
@@ -278,7 +287,7 @@ function Action({
   onClick,
   danger,
 }: {
-  icon: 'download' | 'edit' | 'move' | 'trash' | 'star';
+  icon: 'download' | 'edit' | 'move' | 'trash' | 'star' | 'link';
   label: string;
   onClick: () => void;
   danger?: boolean;

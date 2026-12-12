@@ -34,6 +34,15 @@ export class ChunkReader {
     file: DownloadableFile,
   ): Promise<ChunkReader> {
     const fileKey = await unwrapFileKey(mk, fromB64u(file.fkWrapped), file.id);
+    return ChunkReader.openWithKey(storage, fileKey, file);
+  }
+
+  /** For share links: the recipient holds the file key itself, not the vault's master key. */
+  static async openWithKey(
+    storage: TelegramStorage,
+    fileKey: CryptoKey,
+    file: DownloadableFile,
+  ): Promise<ChunkReader> {
     const first = file.tgParts[0];
     if (!first) throw new Error('file has no parts');
     const header = parseHeader(await storage.readRange(first, 0, HEADER_SIZE));

@@ -129,3 +129,47 @@ export type VaultSetupBody = z.infer<typeof vaultSetupSchema>;
 export type FolderCreateBody = z.infer<typeof folderCreateSchema>;
 export type FileCreateBody = z.infer<typeof fileCreateSchema>;
 export type BatchBody = z.infer<typeof batchSchema>;
+
+// ---- share links -------------------------------------------------------
+
+export const SHARE_MAX_FILES = 500;
+const shareId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+
+export const shareCreateSchema = z
+  .object({
+    id: shareId,
+    kind: z.enum(['file', 'folder', 'selection']),
+    /** The file or folder; null for a selection. */
+    targetId: id.nullable(),
+    fileIds: z.array(id).min(1).max(SHARE_MAX_FILES),
+    payloadEnc: b64u.min(1).max(1_000_000),
+    keyEnc: b64u.min(1).max(512),
+    /** Unix seconds; null = never expires. */
+    expiresAt: z.number().int().positive().nullable(),
+    /** Folder links only: the owner's app keeps the file list up to date. */
+    live: z.boolean().default(false),
+    password: z
+      .object({
+        salt: b64u.min(1).max(64),
+        params: kdfParamsSchema,
+        proofHash: b64u.min(1).max(64),
+        skWrapped: b64u.min(1).max(256),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+
+/** New file list and payload for a live folder link. */
+export const shareContentSchema = z
+  .object({
+    fileIds: z.array(id).min(1).max(SHARE_MAX_FILES),
+    payloadEnc: b64u.min(1).max(1_000_000),
+  })
+  .strict();
+
+export const sharePatchSchema = z
+  .object({ expiresAt: z.number().int().positive().nullable() })
+  .strict();
+
+export const shareIdParam = shareId;

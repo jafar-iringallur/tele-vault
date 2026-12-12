@@ -8,7 +8,13 @@ import { getStorage } from './telegram/storage';
  * player is showing it; the service worker then asks us for byte ranges of /_stream/<id>, and we
  * answer with decrypted bytes read chunk by chunk. Nothing is cached outside memory.
  */
-const sources = new Map<string, { file: DFile; reader: Promise<ChunkReader> }>();
+interface Source {
+  size: number;
+  mime: string;
+  kind: string;
+  reader: Promise<ChunkReader>;
+}
+const sources = new Map<string, Source>();
 const SLICE = 4 * 1024 * 1024;
 
 interface RangeRequest {
@@ -27,17 +33,27 @@ export const streamingAvailable = (): boolean =>
   navigator.serviceWorker.controller !== null &&
   import.meta.env.PROD;
 
+/** Stream a vault file (needs the vault unlocked). */
 export function registerStream(file: DFile): { url: string; release: () => void } {
-  if (!sources.has(file.id)) {
-    const { mk } = requireKeys();
-    const reader = getStorage().then((s) => ChunkReader.open(s, mk, file));
+  const { mk } = requireKeys();
+  return registerReader(
+    file.id,
+    { size: file.sizePlain, mime: file.mime, kind: file.kind },
+    getStorage().then((s) => ChunkReader.open(s, mk, file)),
+  );
+}
+
+/** Stream anything with a reader, such as a file opened from a share link. */
+export function registerReader(
+  id: string,
+  meta: { size: number; mime: string; kind: string },
+  reader: Promise<ChunkReader>,
+): { url: string; release: () => void } {
+  if (!sources.has(id)) {
     reader.catch(() => undefined);
-    sources.set(file.id, { file, reader });
+    sources.set(id, { ...meta, reader });
   }
-  return {
-    url: `/_stream/${encodeURIComponent(file.id)}`,
-    release: () => void sources.delete(file.id),
-  };
+  return { url: `/_stream/${encodeURIComponent(id)}`, release: () => void sources.delete(id) };
 }
 
 export const MIME_FALLBACK: Record<string, string> = { video: 'video/mp4', audio: 'audio/mpeg' };
@@ -47,7 +63,7 @@ async function answer(req: RangeRequest, port: MessagePort) {
   if (!src) return port.postMessage({ ok: false, status: 404 });
   try {
     const reader = await src.reader;
-    const total = src.file.sizePlain;
+    const total = src.size;
     let start = req.start ?? 0;
     let end: number;
     if (req.suffix !== null) {
@@ -61,9 +77,9 @@ async function answer(req: RangeRequest, port: MessagePort) {
     // Warm the next stored part (~20 MB) so playback doesn't stall at part boundaries.
     if (end + 1 < total) void readPlainRange(reader, end + 1, end + 2).catch(() => undefined);
     const mime =
-      src.file.mime && src.file.mime !== 'application/octet-stream'
-        ? src.file.mime
-        : (MIME_FALLBACK[src.file.kind] ?? '');
+      src.mime && src.mime !== 'application/octet-stream'
+        ? src.mime
+        : (MIME_FALLBACK[src.kind] ?? '');
     const buf = data.buffer.slice(
       data.byteOffset,
       data.byteOffset + data.byteLength,

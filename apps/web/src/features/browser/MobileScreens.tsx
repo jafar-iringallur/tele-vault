@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { FileIcon, Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -143,6 +144,12 @@ export function MobileSettings() {
         <section className="rounded-3xl bg-paper2 p-4">
           <h2 className="mb-3 text-sm font-semibold text-sub">Appearance</h2>
           <ThemePicker />
+        </section>
+        <section className="rounded-3xl bg-paper2 p-4">
+          <h2 className="mb-1 text-sm font-semibold text-sub">Sharing</h2>
+          <Link to="/shared" className="btn btn-block no-underline">
+            <Icon name="link" size={20} /> Shared links
+          </Link>
         </section>
         {canInstall && (
           <section className="rounded-3xl bg-paper2 p-4">

@@ -19,6 +19,7 @@ export function MobileViewer({
   onClose,
   onRename,
   onMove,
+  onShare,
 }: {
   files: DFile[];
   id: string;
@@ -26,6 +27,7 @@ export function MobileViewer({
   onClose: () => void;
   onRename: (file: DFile) => void;
   onMove: (file: DFile) => void;
+  onShare: (file: DFile) => void;
 }) {
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
@@ -183,6 +185,14 @@ export function MobileViewer({
             onClick={() => {
               setActions(false);
               void downloadToDevice(file);
+            }}
+          />
+          <SheetItem
+            icon="link"
+            label="Share"
+            onClick={() => {
+              setActions(false);
+              onShare(file);
             }}
           />
           <SheetItem

@@ -5,6 +5,8 @@ import type {
   FilePatchDto,
   FolderDto,
   FolderPatchDto,
+  PublicShare,
+  ShareDto,
   SyncPage,
   VaultParams,
 } from './types';
@@ -104,7 +106,36 @@ function uploadBytes(
   });
 }
 
+/** Share links are public: the link (and its password proof) is the credential, not the login. */
+async function publicFetch(path: string, proof: string | null, signal?: AbortSignal) {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/v1/public${path}`, {
+      headers: proof ? { 'X-Share-Proof': proof } : {},
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiHttpError(0, 'network', 'Cannot reach the server.');
+  }
+  if (!res.ok) throw toError(res.status, await res.json().catch(() => null));
+  return res;
+}
+
 export const api = {
+  publicShare: async (id: string, proof: string | null) =>
+    (await (await publicFetch(`/share/${id}`, proof)).json()) as PublicShare,
+  publicPart: async (id: string, file: string, msg: number, proof: string | null) =>
+    new Uint8Array(
+      await (await publicFetch(`/share/${id}/part?file=${file}&msg=${msg}`, proof)).arrayBuffer(),
+    ),
+  shares: () => request<{ shares: ShareDto[] }>('GET', '/v1/shares'),
+  createShare: (body: unknown) => request<ShareDto>('POST', '/v1/shares', body),
+  putShareContent: (id: string, body: { fileIds: string[]; payloadEnc: string }) =>
+    request<{ ok: true }>('PUT', `/v1/shares/${id}/content`, body),
+  patchShare: (id: string, expiresAt: number | null) =>
+    request<ShareDto>('PATCH', `/v1/shares/${id}`, { expiresAt }),
+  deleteShare: (id: string) => request<{ ok: true }>('DELETE', `/v1/shares/${id}`),
   tgCheck: (setupSecret: string) =>
     fetch(`${API_URL}/v1/tg/check`, { headers: { 'X-Setup-Secret': setupSecret } }).then(
       async (res) => {

@@ -67,3 +67,40 @@ export type FolderPatchDto = Partial<{
 export type BatchOp =
   | { op: 'patch_file'; id: string; patch: FilePatchDto }
   | { op: 'patch_folder'; id: string; patch: FolderPatchDto };
+
+export interface ShareDto {
+  id: string;
+  kind: 'file' | 'folder' | 'selection';
+  targetId: string | null;
+  createdAt: number;
+  /** Unix seconds; null = never expires. */
+  expiresAt: number | null;
+  hasPassword: boolean;
+  /** Folder link that follows the folder (the owner's app keeps it current). */
+  live: boolean;
+  fileIds: string[];
+  /** Share key sealed by the owner's metadata key. */
+  keyEnc: string;
+}
+
+/** What the public link endpoint returns. */
+export type PublicShare =
+  | {
+      locked: true;
+      expiresAt: number | null;
+      salt: string;
+      params: import('@televault/shared').KdfParams;
+    }
+  | {
+      locked: false;
+      kind: 'file' | 'folder' | 'selection';
+      expiresAt: number | null;
+      payloadEnc: string;
+      skWrapped: string | null;
+      files: Array<{
+        id: string;
+        chunkCount: number;
+        sizePlain: number;
+        parts: Array<{ msgId: number; size: number; firstChunk: number; chunkCount: number }>;
+      }>;
+    };

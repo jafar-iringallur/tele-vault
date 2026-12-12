@@ -140,18 +140,19 @@ tg.post('/upload', async (c) => {
   return c.json({ msgId: msg.message_id, fileId: msg.document.file_id }, 201);
 });
 
-/** Stream a stored part back, forwarding an optional Range header. */
-tg.get('/file', async (c) => {
-  requireConfig(c.env);
-  const fileId = c.req.query('fileId') ?? '';
+/**
+ * Stream a stored part from Telegram, forwarding an optional Range header. Shared by the owner's
+ * /file route and by public share links (which authorise the part themselves).
+ */
+export async function proxyTgFile(env: Env, fileId: string, range?: string): Promise<Response> {
+  requireConfig(env);
   if (!/^[A-Za-z0-9_-]{10,256}$/.test(fileId))
     throw new ApiError(400, 'invalid_request', 'Invalid file id.');
-  const info = await call<{ file_path?: string }>(c.env, 'getFile', { file_id: fileId });
+  const info = await call<{ file_path?: string }>(env, 'getFile', { file_id: fileId });
   if (!info.file_path) throw new ApiError(502, 'telegram_error', 'Telegram returned no file path.');
-  const range = c.req.header('Range');
   let up: Response;
   try {
-    up = await fetch(`${API}/file/bot${c.env.TG_BOT_TOKEN}/${info.file_path}`, {
+    up = await fetch(`${API}/file/bot${env.TG_BOT_TOKEN}/${info.file_path}`, {
       headers: range ? { Range: range } : {},
     });
   } catch {
@@ -168,7 +169,9 @@ tg.get('/file', async (c) => {
     if (v) headers.set(h, v);
   }
   return new Response(up.body, { status: up.status, headers });
-});
+}
+
+tg.get('/file', (c) => proxyTgFile(c.env, c.req.query('fileId') ?? '', c.req.header('Range')));
 
 const deleteSchema = z
   .object({ msgIds: z.array(z.number().int().positive()).min(1).max(40) })

@@ -4,6 +4,7 @@ import { requireAuth } from './auth';
 import type { AppEnv } from './env';
 import { ApiError } from './errors';
 import { drive } from './routes/drive';
+import { publicShares, shares } from './routes/shares';
 import { tg } from './routes/tg';
 import { vault } from './routes/vault';
 
@@ -24,7 +25,7 @@ app.use('*', (c, next) =>
   c.env.ALLOWED_ORIGIN
     ? cors({
         origin: c.env.ALLOWED_ORIGIN,
-        allowHeaders: ['Authorization', 'Content-Type', 'X-Setup-Secret'],
+        allowHeaders: ['Authorization', 'Content-Type', 'X-Setup-Secret', 'X-Share-Proof'],
         allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         exposeHeaders: ['Content-Range', 'Content-Length'],
         maxAge: 600,
@@ -37,6 +38,8 @@ app.use('/v1/*', requireAuth);
 app.get('/health', (c) => c.json({ ok: true }));
 
 app.route('/v1/vault', vault);
+app.route('/v1/shares', shares);
+app.route('/v1/public', publicShares);
 app.route('/v1/tg', tg);
 app.route('/v1', drive);
 

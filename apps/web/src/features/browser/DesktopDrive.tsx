@@ -8,6 +8,7 @@ import { createFolder } from '../../lib/drive/actions';
 import { syncNow } from '../../lib/drive/store';
 import { enqueueUploads } from '../../lib/transfers';
 import { SORT_LABEL, useUi, type SortMode } from '../../lib/ui';
+import { ShareFor } from '../share/ShareDialog';
 import { MoveDialog } from './MoveDialog';
 import { Preview } from './Preview';
 import { EmptyState } from './Trash';
@@ -42,6 +43,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
       });
     }
     items.push({ label: 'Download', icon: 'download', onClick: () => void v.download(list) });
+    items.push({ label: 'Share', icon: 'link', onClick: () => v.setSharing(one ?? list) });
     if (one) items.push({ label: 'Rename', icon: 'edit', onClick: () => void v.rename(one) });
     items.push({ label: 'Move to…', icon: 'move', onClick: () => v.setMoving(list) });
     items.push({
@@ -143,6 +145,14 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
                 <Icon name="download" size={22} />
               </button>
             }
+            <button
+              className="icon-btn !text-white hover:!bg-white/20"
+              title="Share"
+              aria-label="Share"
+              onClick={() => v.setSharing(v.selected.length === 1 ? v.selected[0]! : v.selected)}
+            >
+              <Icon name="link" size={22} />
+            </button>
             {v.selected.length === 1 && (
               <button
                 className="icon-btn !text-white hover:!bg-white/20"
@@ -319,6 +329,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
           onPick={v.moveTo}
         />
       )}
+      {v.sharing && <ShareFor target={v.sharing} onClose={() => v.setSharing(null)} />}
       {v.previewFile && (
         <Preview
           files={v.subFiles.some((f) => f.id === v.previewFile!.id) ? v.subFiles : [v.previewFile]}
@@ -327,6 +338,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
           onClose={v.closePreview}
           onRename={(f) => void v.rename({ kind: 'file', item: f })}
           onMove={(f) => v.setMoving([{ kind: 'file', item: f }])}
+          onShare={(f) => v.setSharing({ kind: 'file', item: f })}
         />
       )}
     </div>

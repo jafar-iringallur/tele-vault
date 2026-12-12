@@ -7,6 +7,17 @@ import {
   randomBytes,
   toB64u,
   changePassword,
+  fromB64u,
+  generateShareKey,
+  newShareId,
+  openShareKeyForOwner,
+  openSharePayload,
+  sealShareKeyForOwner,
+  sealSharePayload,
+  sha256,
+  sharePasswordMaterial,
+  unwrapShareKey,
+  wrapShareKey,
   type KdfParams,
 } from '@televault/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -356,5 +367,259 @@ describe('folders and files', () => {
     await call('POST', '/v1/files', fileBody());
     expect((await call('GET', '/v1/usage')).json).toMatchObject({ files: 1, folders: 0 });
     expect((await call('GET', '/v1/export')).json.files).toHaveLength(1);
+  });
+});
+
+describe('share links', () => {
+  beforeEach(async () => {
+    const { body } = await setupVault();
+    await call('POST', '/v1/vault/setup', body, null);
+  });
+
+  const mkShare = async (fileId: string, over: Record<string, unknown> = {}) => {
+    const sk = generateShareKey();
+    const id = newShareId();
+    const payloadEnc = await sealSharePayload(sk, id, {
+      v: 1,
+      title: 'Holiday.jpg',
+      items: [
+        {
+          id: fileId,
+          dir: '',
+          name: 'Holiday.jpg',
+          mime: 'image/jpeg',
+          kind: 'image',
+          size: 100,
+          fk: toB64u(randomBytes(32)),
+        },
+      ],
+    });
+    const body = {
+      id,
+      kind: 'file',
+      targetId: fileId,
+      fileIds: [fileId],
+      payloadEnc: toB64u(payloadEnc),
+      keyEnc: toB64u(await sealShareKeyForOwner(meta, sk, id)),
+      expiresAt: null,
+      password: null,
+      ...over,
+    };
+    return { id, sk, body };
+  };
+
+  it('creates a link; the public page gets the payload but no Telegram ids; owner can list it', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const s = await mkShare(f.id);
+    const made = await call('POST', '/v1/shares', s.body);
+    expect(made.status).toBe(201);
+    expect(made.json).toMatchObject({
+      id: s.id,
+      kind: 'file',
+      hasPassword: false,
+      expiresAt: null,
+    });
+
+    const pub = await call('GET', `/v1/public/share/${s.id}`, undefined, null);
+    expect(pub.status).toBe(200);
+    expect(pub.json.files).toHaveLength(1);
+    expect(JSON.stringify(pub.json)).not.toContain('FILEID1234567');
+    const opened = await openSharePayload(s.sk, s.id, fromB64u(pub.json.payloadEnc));
+    expect(opened.items[0]!.name).toBe('Holiday.jpg');
+    // the owner can rebuild the link from keyEnc
+    const list = (await call('GET', '/v1/shares')).json.shares;
+    expect(list).toHaveLength(1);
+    expect(toB64u(await openShareKeyForOwner(meta, fromB64u(list[0].keyEnc), s.id))).toBe(
+      toB64u(s.sk),
+    );
+    // the server's copy holds no plaintext name
+    expect(JSON.stringify(t.raw.prepare('SELECT * FROM shares').all())).not.toContain('Holiday');
+  });
+
+  it('listing and creating need the owner login; reading a link does not', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const s = await mkShare(f.id);
+    expect((await call('POST', '/v1/shares', s.body, null)).status).toBe(401);
+    await call('POST', '/v1/shares', s.body);
+    expect((await call('GET', '/v1/shares', undefined, null)).status).toBe(401);
+    expect((await call('GET', `/v1/public/share/${s.id}`, undefined, null)).status).toBe(200);
+  });
+
+  it('expired links answer 410; editing the expiry brings them back; delete answers 404', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const s = await mkShare(f.id, { expiresAt: Math.floor(Date.now() / 1000) + 3600 });
+    await call('POST', '/v1/shares', s.body);
+    t.raw.prepare('UPDATE shares SET expires_at = 1000 WHERE id = ?').run(s.id);
+    expect((await call('GET', `/v1/public/share/${s.id}`, undefined, null)).status).toBe(410);
+    const later = Math.floor(Date.now() / 1000) + 86_400;
+    expect((await call('PATCH', `/v1/shares/${s.id}`, { expiresAt: later })).status).toBe(200);
+    expect((await call('GET', `/v1/public/share/${s.id}`, undefined, null)).status).toBe(200);
+    expect((await call('PATCH', `/v1/shares/${s.id}`, { expiresAt: 5 })).status).toBe(400);
+    await call('DELETE', `/v1/shares/${s.id}`);
+    expect((await call('GET', `/v1/public/share/${s.id}`, undefined, null)).status).toBe(404);
+  });
+
+  it('several links per file work independently', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const a = await mkShare(f.id);
+    const b = await mkShare(f.id);
+    await call('POST', '/v1/shares', a.body);
+    await call('POST', '/v1/shares', b.body);
+    await call('DELETE', `/v1/shares/${a.id}`);
+    expect((await call('GET', `/v1/public/share/${a.id}`, undefined, null)).status).toBe(404);
+    expect((await call('GET', `/v1/public/share/${b.id}`, undefined, null)).status).toBe(200);
+  });
+
+  it('a password link shows only the salt until the right proof arrives, and rate limits guesses', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const salt = randomBytes(16);
+    const secret = await derivePasswordSecret('hunter2-hunter2', salt, FAST);
+    const { wrap, proof } = await sharePasswordMaterial(secret);
+    const sk = generateShareKey();
+    const base = await mkShare(f.id);
+    const body = {
+      ...base.body,
+      password: {
+        salt: toB64u(salt),
+        params: FAST,
+        proofHash: toB64u(await sha256(proof)),
+        skWrapped: toB64u(await wrapShareKey(wrap, sk, base.id)),
+      },
+    };
+    await call('POST', '/v1/shares', body);
+
+    const locked = await call('GET', `/v1/public/share/${base.id}`, undefined, null);
+    expect(locked.json).toMatchObject({ locked: true, salt: toB64u(salt) });
+    expect(locked.json.payloadEnc).toBeUndefined();
+
+    const get = (p: Uint8Array, path = '') =>
+      app.request(
+        `/v1/public/share/${base.id}${path}`,
+        { headers: { 'X-Share-Proof': toB64u(p), 'CF-Connecting-IP': '8.8.8.8' } },
+        env,
+      );
+    const ok = await get(proof);
+    expect(ok.status).toBe(200);
+    const json = (await ok.json()) as { skWrapped: string };
+    expect(toB64u(await unwrapShareKey(wrap, fromB64u(json.skWrapped), base.id))).toBe(toB64u(sk));
+    // parts need the proof too
+    const noProof = await call(
+      'GET',
+      `/v1/public/share/${base.id}/part?file=${f.id}&msg=7`,
+      undefined,
+      null,
+    );
+    expect(noProof.status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await get(randomBytes(32))).status).toBe(401);
+    expect((await get(randomBytes(32))).status).toBe(429);
+    expect((await get(proof)).status).toBe(429); // even the right one, while blocked
+  });
+
+  it('stops working when the file is trashed, and refuses files outside the link', async () => {
+    const f = fileBody();
+    const other = fileBody({ dedupMac: b64(randomBytes(32)) });
+    await call('POST', '/v1/files', f);
+    await call('POST', '/v1/files', other);
+    const s = await mkShare(f.id);
+    await call('POST', '/v1/shares', s.body);
+    expect(
+      (await call('GET', `/v1/public/share/${s.id}/part?file=${other.id}&msg=7`, undefined, null))
+        .status,
+    ).toBe(404);
+    await call('PATCH', `/v1/files/${f.id}`, { trashed: true });
+    expect((await call('GET', `/v1/public/share/${s.id}`, undefined, null)).status).toBe(404);
+  });
+
+  it('selection links cover several files with no single target', async () => {
+    const a = fileBody();
+    const b = fileBody({ dedupMac: b64(randomBytes(32)) });
+    await call('POST', '/v1/files', a);
+    await call('POST', '/v1/files', b);
+    const base = await mkShare(a.id, {});
+    const sel = { ...base.body, kind: 'selection', targetId: null, fileIds: [a.id, b.id] };
+    const r = await call('POST', '/v1/shares', sel);
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ kind: 'selection', targetId: null });
+    expect(r.json.fileIds).toHaveLength(2);
+    const pub = await call('GET', `/v1/public/share/${base.id}`, undefined, null);
+    expect(pub.json.files).toHaveLength(2);
+    // needs files that exist, no target, and cannot be live
+    const other = await mkShare(a.id, {});
+    const bad = { ...other.body, kind: 'selection', targetId: a.id, fileIds: [a.id] };
+    expect((await call('POST', '/v1/shares', bad)).status).toBe(400);
+    const live = { ...other.body, kind: 'selection', targetId: null, live: true, fileIds: [a.id] };
+    expect((await call('POST', '/v1/shares', live)).status).toBe(400);
+    const gone = {
+      ...other.body,
+      kind: 'selection',
+      targetId: null,
+      fileIds: [crypto.randomUUID()],
+    };
+    expect((await call('POST', '/v1/shares', gone)).status).toBe(400);
+  });
+
+  it('live folder links accept a new file list; snapshot links and file links do not', async () => {
+    const folder = crypto.randomUUID();
+    await call('POST', '/v1/folders', { id: folder, parentId: null, nameEnc: 'bmFtZQ' });
+    const a = fileBody({ folderId: folder });
+    await call('POST', '/v1/files', a);
+    const mk = async (over: Record<string, unknown>) => {
+      const s = await mkShare(a.id, { kind: 'folder', targetId: folder, fileIds: [a.id], ...over });
+      return s;
+    };
+    const live = await mk({ live: true });
+    const snap = await mk({ live: false });
+    expect((await call('POST', '/v1/shares', live.body)).json).toMatchObject({
+      live: true,
+      fileIds: [a.id],
+    });
+    await call('POST', '/v1/shares', snap.body);
+    // a file link cannot be live
+    const bad = await mkShare(a.id, { live: true });
+    expect((await call('POST', '/v1/shares', bad.body)).status).toBe(400);
+
+    const b = fileBody({ folderId: folder, dedupMac: b64(randomBytes(32)) });
+    await call('POST', '/v1/files', b);
+    const body = { fileIds: [a.id, b.id], payloadEnc: live.body.payloadEnc };
+    expect((await call('PUT', `/v1/shares/${live.id}/content`, body)).status).toBe(200);
+    expect((await call('PUT', `/v1/shares/${snap.id}/content`, body)).status).toBe(400);
+    const pub = await call('GET', `/v1/public/share/${live.id}`, undefined, null);
+    expect(pub.json.files.map((f: { id: string }) => f.id).sort()).toEqual([a.id, b.id].sort());
+    const missing = { ...body, fileIds: [a.id, crypto.randomUUID()] };
+    expect((await call('PUT', `/v1/shares/${live.id}/content`, missing)).status).toBe(400);
+    expect((await call('PUT', `/v1/shares/${live.id}/content`, body, null)).status).toBe(401);
+  });
+
+  it('serves a part through the Worker using the stored Telegram id', async () => {
+    const f = fileBody();
+    await call('POST', '/v1/files', f);
+    const s = await mkShare(f.id);
+    await call('POST', '/v1/shares', s.body);
+    const seen: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: RequestInfo | URL) => {
+      const url = String(u);
+      seen.push(url);
+      if (url.endsWith('/getFile'))
+        return new Response(JSON.stringify({ ok: true, result: { file_path: 'docs/p.bin' } }));
+      return new Response(new Uint8Array([1, 2, 3]));
+    }) as typeof fetch;
+    try {
+      const res = await app.request(
+        `/v1/public/share/${s.id}/part?file=${f.id}&msg=7`,
+        {},
+        { ...env, TG_BOT_TOKEN: '1:tok', TG_CHAT_ID: '-1' },
+      );
+      expect(res.status).toBe(200);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+      expect(seen.some((u) => u.includes('/file/bot1:tok/docs/p.bin'))).toBe(true);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });

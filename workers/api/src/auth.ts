@@ -49,7 +49,13 @@ function bearer(header: string | undefined): Uint8Array | null {
  * compares in constant time. The recovery token is accepted only by POST /v1/vault/recover.
  */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.req.method === 'OPTIONS' || PUBLIC_PATHS.has(c.req.path)) return next();
+  // /v1/public/* is share-link access: the link itself (and its password) is the credential.
+  if (
+    c.req.method === 'OPTIONS' ||
+    PUBLIC_PATHS.has(c.req.path) ||
+    c.req.path.startsWith('/v1/public/')
+  )
+    return next();
 
   const db = c.env.DB;
   const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';

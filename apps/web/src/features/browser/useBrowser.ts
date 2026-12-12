@@ -57,6 +57,7 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState<Entry[] | null>(null);
+  const [sharing, setSharing] = useState<Entry | Entry[] | null>(null);
 
   const q = query.trim().toLowerCase();
   const searching = q.length > 0;
@@ -239,6 +240,8 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
     selectAll: () => setSel(new Set(entries.map((e) => e.item.id))),
     moving,
     setMoving,
+    sharing,
+    setSharing,
     moveTo,
     previewId,
     previewFile,

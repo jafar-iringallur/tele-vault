@@ -46,3 +46,16 @@ Thumbnails (~480 px WebP/JPEG, ≤ ~25 KB) are made in the browser at upload, se
 ## 29. Viewers
 
 Custom image viewer (pinch, wheel, double-tap zoom, pan) and video player (seek bar, ±10 s, speed, volume, fullscreen, keyboard), with a top-bar Download button and a ⋮ menu (Download, Rename, Move, Trash) on desktop and phone.
+
+## 30. Share links
+
+A link is `/s/<id>#<key>`. The key (after `#`) never reaches the server; it opens a payload (names, sizes, per-file keys) stored encrypted in the `shares` table. The recipient's browser fetches the encrypted parts through public Worker routes (`/v1/public/share/:id`, `/part`), which authorise each part against the link's file list, so Telegram file ids and the bot token stay on the server. Decryption happens in the recipient's browser.
+
+- **Many links per item**, each with its own expiry and optional password. Expiry can be edited; deleting a link stops it at once. To change a password, make a new link.
+- **Expiry:** 1/7/30 (default)/90 days, a custom date, or never. Enforced by the Worker on every request.
+- **Password:** the key is wrapped by an Argon2id-derived key and the link carries no key. The server stores only a SHA-256 of a separate proof, and rate-limits wrong guesses per link and IP.
+- **Folders:** chosen when the link is made. _Snapshot_ shows the files in the folder at that moment; _live_ also shows files added later. A live link works by the owner's app re-sealing the payload (same key) and sending the new file list when the folder changes, because only the owner holds the keys of new files. So new files appear while TeleVault is open on one of the owner's devices. Max 500 files. Trashing a file removes it from either kind.
+- **Owner:** keeps each link key sealed under their metadata key, so Copy link works later.
+- **Limits:** revoking cannot recall a file someone already saved; a link without a password works for anyone holding the full URL.
+
+**Selections.** A link can also cover a hand-picked selection of files and folders (kind `selection`, no single target). Selected folders expand into their files and keep their folder names; loose files sit at the top. It is always a snapshot (no "live"), has a title the owner can set, and cannot be edited afterwards: make a new link instead. Migration `0005_share_selection.sql` rebuilds the `shares` table to allow the new kind.
