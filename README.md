@@ -131,8 +131,8 @@ The setup wizard has three short steps:
 1. **Check bot.** Enter your `SETUP_SECRET`. TeleVault verifies the token, the channel and the bot's
    permissions and tells you exactly what to fix if something is missing.
 2. **Master password.** Choose a long, unique password. This encrypts everything.
-3. **Recovery key.** Write it down and store it offline, then type back the characters TeleVault
-   asks for to prove you saved it.
+3. **Recovery key.** Download it (or copy it), store it somewhere safe and offline, and tick the
+   box to continue.
 
 After that, use the same URL on any device and sign in with the master password. On a phone, use
 "Add to Home Screen" to install it like an app.

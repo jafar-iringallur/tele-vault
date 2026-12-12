@@ -8,7 +8,7 @@ import { createVaultInWorker } from '../../lib/crypto/kdf';
 import { passwordStrength } from '../../lib/format';
 import { useSession } from '../../lib/session';
 
-type Step = 'telegram' | 'password' | 'creating' | 'recovery' | 'confirm';
+type Step = 'telegram' | 'password' | 'creating' | 'recovery';
 
 const b64 = toB64u;
 
@@ -27,11 +27,8 @@ export function Setup() {
     () => (vault ? (toBase32(vault.recoveryKey).match(/.{1,4}/g) ?? []) : []),
     [vault],
   );
-  const [picks] = useState(() => {
-    const idx = Array.from({ length: 13 }, (_, i) => i).sort(() => Math.random() - 0.5);
-    return idx.slice(0, 3).sort((a, b) => a - b);
-  });
-  const [typed, setTyped] = useState(['', '', '']);
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const runCheck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,11 +73,32 @@ export function Setup() {
     }
   };
 
-  const confirm = (e: React.FormEvent) => {
-    e.preventDefault();
-    const ok = picks.every((p, i) => typed[i]!.trim().toUpperCase() === groups[p]);
-    if (!ok) return setError('Those groups do not match your recovery key. Check and try again.');
-    nav('/f/root', { replace: true });
+  const keyText = groups.join(' ');
+
+  const download = () => {
+    const body = [
+      'TeleVault recovery key',
+      '',
+      keyText,
+      '',
+      'This key is the only way back into your vault if you forget your master password.',
+      'Anyone who has it and your channel can unlock your files. Store it somewhere safe and offline,',
+      'and do not keep it next to your password.',
+      '',
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([body], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'televault-recovery-key.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setSaved(true);
+  };
+
+  const copy = async () => {
+    await navigator.clipboard?.writeText(keyText);
+    setCopied(true);
+    setSaved(true);
   };
 
   const strength = passwordStrength(password);
@@ -100,10 +118,16 @@ export function Setup() {
       {step === 'telegram' && (
         <form onSubmit={runCheck} className="flex flex-col gap-4">
           <p className="text-sub text-sm leading-6">
-            Files are stored encrypted in a private Telegram channel through your bot. Create the
-            bot with @BotFather, add it as an administrator of a private channel, and set{' '}
-            <code className="rounded bg-fill px-1">TG_BOT_TOKEN</code> and{' '}
-            <code className="rounded bg-fill px-1">TG_CHAT_ID</code> on the Worker (see the README).
+            Enter the <code className="rounded bg-fill px-1">SETUP_SECRET</code> value you set when
+            you deployed. It proves this deployment is yours.{' '}
+            <a
+              className="text-accent underline"
+              href="https://github.com/jafar-iringallur/tele-vault#deploy-your-own"
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              Need help?
+            </a>
           </p>
           {field({
             label: 'Setup secret',
@@ -181,45 +205,34 @@ export function Setup() {
           >
             {groups.join(' ')}
           </div>
-          <div className="flex justify-end gap-2">
-            <button
-              className="btn"
-              onClick={() => void navigator.clipboard?.writeText(groups.join(' '))}
-            >
-              Copy
+          <div className="flex flex-wrap gap-2">
+            <button className="btn" onClick={download}>
+              <Icon name="download" size={18} />
+              Download
             </button>
-            <button className="btn btn-primary" onClick={() => setStep('confirm')}>
-              I saved it
+            <button className="btn" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <label className="flex items-start gap-3 text-sm leading-5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 accent-[var(--accent)]"
+              checked={saved}
+              onChange={(e) => setSaved(e.target.checked)}
+            />
+            I have saved my recovery key somewhere safe.
+          </label>
+          <div className="flex justify-end">
+            <button
+              className="btn btn-primary"
+              disabled={!saved}
+              onClick={() => nav('/f/root', { replace: true })}
+            >
+              Continue
             </button>
           </div>
         </div>
-      )}
-      {step === 'confirm' && (
-        <form onSubmit={confirm} className="flex flex-col gap-4">
-          <p className="text-sm">Type these groups of your recovery key to confirm you saved it.</p>
-          {picks.map((p, i) => (
-            <label key={p} className="field">
-              <input
-                placeholder=" "
-                aria-label={`Group ${p + 1}`}
-                maxLength={4}
-                className="font-mono"
-                value={typed[i]}
-                onChange={(e) => setTyped(typed.map((t, j) => (j === i ? e.target.value : t)))}
-              />
-              <span>{`Group ${p + 1}`}</span>
-            </label>
-          ))}
-          {error && <p className="error">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <button type="button" className="btn btn-text" onClick={() => setStep('recovery')}>
-              Show key again
-            </button>
-            <button className="btn btn-primary" type="submit">
-              Finish
-            </button>
-          </div>
-        </form>
       )}
     </AuthCard>
   );

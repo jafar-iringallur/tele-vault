@@ -18,7 +18,7 @@ Choices made where the development plan is silent (spec: "choose the simplest op
 11. **Hashing and chunk encryption run on the main thread for now.** WebCrypto AES-GCM is already off-thread, and hash-wasm SHA-256 is fast; only Argon2id (the slow step) runs in a Web Worker. A worker pool arrives with thumbnails in Phase 2.
 12. **Duplicate check hashes the file in a first read pass** before uploading, so the prompt appears before any bytes leave the device. "Keep both" stores the second copy with no `dedup_mac` (the unique index allows one live row per MAC).
 13. **TanStack Query is not used.** The encrypted IndexedDB mirror plus a Zustand store already hold all server data, so there is nothing for a request cache to add.
-14. **Recovery-key confirmation** asks for 3 random 4-character groups of the base32 key (not 3 words).
+14. **Recovery-key step** offers Download (a text file), Copy and an "I have saved it" checkbox, instead of asking the user to retype groups of the key (which confused people). Continue stays disabled until the box is ticked or the key was downloaded or copied.
 15. **Setup creates the vault before the recovery key is confirmed** (as in the plan's flow). If the user abandons the wizard after that step, the vault exists and the recovery key is only shown in that tab.
 16. **Folder delete = trash the subtree in `/v1/batch` calls of up to 100**, then delete-forever removes Telegram messages first, then writes D1 tombstones, deepest folders first.
 17. **Wrangler 4** (not 3): wrangler 3's workerd would not start on this macOS version.
