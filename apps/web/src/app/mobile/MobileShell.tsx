@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { NavLink, Outlet, useMatch } from 'react-router-dom';
 import { askText } from '../../components/dialogs';
 import { Icon, type IconName } from '../../components/icons';
+import { ShareSaveSheet } from '../../components/ShareSaveSheet';
 import { InstallSheet } from '../../components/InstallSheet';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { createFolder } from '../../lib/drive/actions';
@@ -38,6 +39,7 @@ export function MobileShell() {
       <main className="min-h-0 flex-1">
         <Outlet />
       </main>
+      <ShareSaveSheet />
 
       {match && (
         <button

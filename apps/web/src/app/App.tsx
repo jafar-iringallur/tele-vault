@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConnectServer } from '../features/auth/ConnectServer';
 import { hasServer } from '../lib/env';
 import { startAutoBackup } from '../lib/cameraBackup';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { installBackButton } from '../lib/nativeBack';
+import { startShareTarget } from '../lib/shareTarget';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Setup } from '../features/auth/Setup';
 import { Unlock } from '../features/auth/Unlock';
 import { DialogHost } from '../components/dialogs';
@@ -35,7 +37,9 @@ function LockGuard({ children }: { children: React.ReactNode }) {
     const stopSync = startBackgroundSync();
     const stopLive = startLiveShareSync();
     const stopAuto = startAutoBackup();
+    const stopShare = startShareTarget();
     return () => {
+      stopShare();
       stopSync();
       stopLive();
       stopAuto();
@@ -86,6 +90,16 @@ function Toast() {
 export function App() {
   const phase = useSession((s) => s.phase);
   const loc = useLocation();
+  const navigate = useNavigate();
+  const navRef = useRef(navigate);
+  navRef.current = navigate;
+  useEffect(
+    () =>
+      installBackButton((to, o) =>
+        typeof to === 'number' ? navRef.current(to) : navRef.current(to, o),
+      ),
+    [],
+  );
   const mobile = useIsMobile();
 
   const [connected, setConnected] = useState(hasServer());

@@ -37,10 +37,14 @@ Updates: download the newer APK and install over the old one (same signing key, 
 
 **Release (maintainer):** push a tag, e.g. `git tag v1.0.1 && git push origin v1.0.1`. The "Android release" workflow builds a signed APK and attaches it to the release; the link above then serves it. One-time setup, repository secrets:
 
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_B64` | `base64 -i release.jks` |
+| Secret                      | Value                                            |
+| --------------------------- | ------------------------------------------------ |
+| `ANDROID_KEYSTORE_B64`      | `base64 -i release.jks`                          |
 | `ANDROID_KEYSTORE_PASSWORD` | the keystore password (key password is the same) |
-| `ANDROID_KEY_ALIAS` | `televault` |
+| `ANDROID_KEY_ALIAS`         | `televault`                                      |
 
 Keep the keystore backed up: losing it means users must uninstall before installing a newer build.
+
+## Share to TeleVault
+
+Select photos in Gallery (or any app) → Share → TeleVault → choose a folder → Save.

@@ -7,7 +7,7 @@ import { isNativeApp } from './env';
 import { enqueueUploads } from './transfers';
 
 /** What the native side (CameraBackupPlugin.java) offers. */
-interface MediaItem {
+export interface MediaItem {
   id: number;
   uri: string;
   kind: 'image' | 'video';
@@ -148,7 +148,7 @@ export async function requestAccess(): Promise<boolean> {
 }
 
 /** A camera file read from the phone only as it is uploaded, never all in memory. */
-class PhoneFile {
+export class PhoneFile {
   readonly lastModified: number;
   constructor(
     private item: MediaItem,

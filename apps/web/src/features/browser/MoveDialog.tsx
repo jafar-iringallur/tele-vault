@@ -5,7 +5,7 @@ import { Sheet, SheetItem } from '../../components/Sheet';
 import { wouldCycle } from '../../lib/drive/actions';
 import { useDrive, type DFolder } from '../../lib/drive/store';
 
-function useOptions(excludeIds: string[]) {
+export function useFolderOptions(excludeIds: string[]) {
   const folders = useDrive((s) => s.folders);
   const options = useMemo(() => {
     const path = (f: DFolder): string => {
@@ -37,7 +37,7 @@ interface PickerProps {
 
 /** Phone version: a bottom sheet. */
 export function MoveSheet({ excludeIds, onPick, onClose }: PickerProps) {
-  const options = useOptions(excludeIds);
+  const options = useFolderOptions(excludeIds);
   return (
     <Sheet title="Move to" onClose={onClose}>
       <SheetItem icon="drive" label="All files" onClick={() => onPick(null)} />
@@ -50,7 +50,7 @@ export function MoveSheet({ excludeIds, onPick, onClose }: PickerProps) {
 
 /** Folder picker: every folder with its path, top level first. */
 export function MoveDialog({ excludeIds, onPick, onClose }: PickerProps) {
-  const options = useOptions(excludeIds);
+  const options = useFolderOptions(excludeIds);
   const row =
     'flex h-12 w-full items-center gap-4 rounded-lg px-3 text-left text-sm hover:bg-hover';
   return (

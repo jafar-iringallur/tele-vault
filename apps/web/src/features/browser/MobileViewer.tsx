@@ -49,6 +49,15 @@ export function MobileViewer({
     [files, index, onChange],
   );
 
+  // Escape / the Android back button closes the viewer, unless a sheet on top should close first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && document.querySelectorAll('[role="dialog"]').length <= 1) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       for (const n of [files[index + 1], files[index - 1]]) if (n) prefetch(n);
