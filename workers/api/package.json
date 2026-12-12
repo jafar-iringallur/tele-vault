@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@televault/shared": "workspace:*",
-    "hono": "^4.6.14",
+    "hono": "^5.0.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {
