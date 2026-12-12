@@ -1,4 +1,5 @@
 import { setKeepAwake } from './wakeLock';
+import { canSendCopy, setTransferNotice, shareOut, toBase64 } from './nativeTransfer';
 import { create } from 'zustand';
 import { askConfirm } from '../components/dialogs';
 import { ApiHttpError, api } from './api/client';
@@ -214,7 +215,88 @@ export async function downloadToDevice(
   }
 }
 
-// Keep the screen on while anything is queued or running, so the phone does not freeze it.
-useTransfers.subscribe((st) =>
-  setKeepAwake(st.items.some((t) => t.status === 'queued' || t.status === 'running')),
-);
+// ---- send a copy (Android share sheet) --------------------------------------------------------
+
+const SEND_WARN = 500_000_000;
+const PIECE = 512 * 1024;
+
+/** Decrypts files into a private cache folder, then opens Android's share sheet with them. */
+export async function sendCopies(files: DFile[]): Promise<void> {
+  if (!shareOut || files.length === 0) return;
+  const total = files.reduce((n, f) => n + f.sizePlain, 0);
+  if (total > SEND_WARN) {
+    const ok = await askConfirm({
+      title: 'Send large files?',
+      message: `These files are ${(total / 1e6).toFixed(0)} MB. A temporary copy is made on your phone first, which needs that much free space and may take a while.`,
+      confirm: 'Continue',
+    });
+    if (!ok) return;
+  }
+  const ready: { id: string; name: string; mime: string }[] = [];
+  const { mk } = requireKeys();
+  try {
+    for (const file of files) {
+      const tid = crypto.randomUUID();
+      const ctrl = new AbortController();
+      controllers.set(tid, ctrl);
+      add({
+        id: tid,
+        kind: 'download',
+        name: file.name,
+        size: file.sizePlain,
+        done: 0,
+        status: 'running',
+      });
+      const made = await shareOut.begin({ name: file.name });
+      const sink: DownloadSink = {
+        async write(chunk) {
+          for (let i = 0; i < chunk.length; i += PIECE) {
+            await shareOut!.append({
+              id: made.id,
+              name: made.name,
+              data: toBase64(chunk.subarray(i, i + PIECE)),
+            });
+          }
+        },
+        close: async () => undefined,
+        abort: () => shareOut!.discard({ id: made.id }),
+      };
+      try {
+        const reader = await ChunkReader.open(await getStorage(), mk, file);
+        await downloadFile(reader, file.chunkCount, sink, {
+          signal: ctrl.signal,
+          onProgress: (done) => patch(tid, { done }),
+        });
+        patch(tid, { status: 'done', done: file.sizePlain });
+        ready.push({ id: made.id, name: made.name, mime: file.mime });
+      } catch (e) {
+        await shareOut.discard({ id: made.id }).catch(() => undefined);
+        const aborted = ctrl.signal.aborted;
+        patch(tid, {
+          status: aborted ? 'cancelled' : 'error',
+          error: aborted ? undefined : errMsg(e),
+        });
+        if (aborted) return;
+      } finally {
+        controllers.delete(tid);
+      }
+    }
+    if (ready.length > 0) await shareOut.share({ items: ready });
+  } catch (e) {
+    useDrive.getState().setToast(errMsg(e));
+  }
+}
+export { canSendCopy };
+
+// Keep the screen on, and the app alive, while anything is queued or running.
+useTransfers.subscribe((st) => {
+  const active = st.items.filter((t) => t.status === 'queued' || t.status === 'running');
+  setKeepAwake(active.length > 0);
+  const up = active.filter((t) => t.kind === 'upload').length;
+  const down = active.length - up;
+  const parts = [
+    up ? `Uploading ${up} ${up === 1 ? 'file' : 'files'}` : '',
+    down ? `${up ? 'preparing' : 'Preparing'} ${down} ${down === 1 ? 'file' : 'files'}` : '',
+  ].filter(Boolean);
+  setTransferNotice(active.length > 0, parts.join(', ') + '…');
+});

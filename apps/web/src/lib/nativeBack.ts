@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app';
 type Navigate = (to: string | number, o?: { replace?: boolean }) => void;
 import { isNativeApp } from './env';
+import { useAppLock } from './appLock';
 
 /**
  * Android's back button: close an open sheet or dialog first, then go back one screen (the photo
@@ -9,6 +10,10 @@ import { isNativeApp } from './env';
 export function installBackButton(navigate: Navigate): () => void {
   if (!isNativeApp) return () => undefined;
   const handle = App.addListener('backButton', () => {
+    if (useAppLock.getState().locked) {
+      void App.exitApp();
+      return;
+    }
     if (document.querySelector('[role="dialog"]')) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       return;

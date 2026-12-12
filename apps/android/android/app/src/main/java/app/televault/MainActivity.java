@@ -26,6 +26,9 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(CameraBackupPlugin.class);
         registerPlugin(ShareTargetPlugin.class);
+        registerPlugin(TransferServicePlugin.class);
+        registerPlugin(ShareOutPlugin.class);
+        registerPlugin(AppLockPlugin.class);
         super.onCreate(savedInstanceState);
         ShareTargetPlugin.capture(getIntent());
         EdgeToEdge.enable(this);

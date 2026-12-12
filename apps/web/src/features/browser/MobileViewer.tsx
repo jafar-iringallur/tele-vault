@@ -5,7 +5,7 @@ import { Sheet, SheetItem } from '../../components/Sheet';
 import { setStarred, trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { prefetch } from '../../lib/preview';
-import { downloadToDevice } from '../../lib/transfers';
+import { canSendCopy, downloadToDevice, sendCopies } from '../../lib/transfers';
 import { MediaStage } from './MediaStage';
 
 /**
@@ -196,9 +196,19 @@ export function MobileViewer({
               void downloadToDevice(file);
             }}
           />
+          {canSendCopy && (
+            <SheetItem
+              icon="share"
+              label="Send a copy…"
+              onClick={() => {
+                setActions(false);
+                void sendCopies([file]);
+              }}
+            />
+          )}
           <SheetItem
             icon="link"
-            label="Share"
+            label="Share link"
             onClick={() => {
               setActions(false);
               onShare(file);

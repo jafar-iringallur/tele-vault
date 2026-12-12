@@ -18,6 +18,7 @@ export function seedDemo() {
     id,
     parentId,
     name,
+    locked: false,
     trashedAt: null,
     createdAt: now,
     updatedAt: now,

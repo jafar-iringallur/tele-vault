@@ -17,6 +17,7 @@ import {
   type DFile,
   type DFolder,
 } from '../../lib/drive/store';
+import { hiddenFolderIds, unlockFolder, useFolderLock } from '../../lib/folderLock';
 import { downloadToDevice } from '../../lib/transfers';
 import { useUi } from '../../lib/ui';
 
@@ -57,7 +58,11 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState<Entry[] | null>(null);
-  const [sharing, setSharing] = useState<Entry | Entry[] | null>(null);
+  const [sharing, setSharingRaw] = useState<Entry | Entry[] | null>(null);
+  const openLocks = useFolderLock((s) => s.open);
+  /** Folders whose contents stay hidden until the master password is entered. */
+  const hidden = useMemo(() => hiddenFolderIds(folders, openLocks), [folders, openLocks]);
+  const visibleFile = (f: DFile) => !f.folderId || !hidden.has(f.folderId);
 
   const q = query.trim().toLowerCase();
   const searching = q.length > 0;
@@ -67,18 +72,22 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
     let fi: DFile[];
     if (searching) {
       fo = Object.values(folders).filter(
-        (f) => f.trashedAt === null && f.name.toLowerCase().includes(q),
+        (f) =>
+          f.trashedAt === null &&
+          f.name.toLowerCase().includes(q) &&
+          !(f.parentId && hidden.has(f.parentId)),
       );
       fi = Object.values(files).filter(
-        (f) => f.trashedAt === null && f.name.toLowerCase().includes(q),
+        (f) => f.trashedAt === null && f.name.toLowerCase().includes(q) && visibleFile(f),
       );
     } else if (opts.starred) {
       fo = [];
-      fi = Object.values(files).filter((f) => f.trashedAt === null && f.favorite);
+      fi = Object.values(files).filter((f) => f.trashedAt === null && f.favorite && visibleFile(f));
     } else {
+      const closed = folderId !== null && hidden.has(folderId);
       const c = childrenOf({ folders, files }, folderId);
-      fo = c.folders;
-      fi = c.files;
+      fo = closed ? [] : c.folders;
+      fi = closed ? [] : c.files;
     }
     const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
     fo = [...fo].sort((a, b) => cmp(a.name, b.name));
@@ -92,7 +101,7 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
             : b.sortTime - a.sortTime,
     );
     return { subFolders: fo, subFiles: fi };
-  }, [folders, files, folderId, searching, opts.starred, q, sort]);
+  }, [folders, files, folderId, searching, opts.starred, q, sort, hidden]);
 
   const groups: FileGroup[] = useMemo(() => {
     if (sort !== 'newest' && sort !== 'oldest') return [{ label: null, files: subFiles }];
@@ -108,11 +117,11 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
 
   /** Item count and a cover image per folder, for the folder tiles. */
   const stats = useMemo(() => {
-    const m = new Map<string, { count: number; cover?: DFile }>();
+    const m = new Map<string, { count: number; cover?: DFile; hidden: boolean }>();
     const bump = (id: string | null) => {
       if (!id) return undefined;
       let s = m.get(id);
-      if (!s) m.set(id, (s = { count: 0 }));
+      if (!s) m.set(id, (s = { count: 0, hidden: hidden.has(id) }));
       return s;
     };
     for (const f of Object.values(folders))
@@ -125,14 +134,17 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
       const s = bump(f.folderId);
       if (!s) continue;
       s.count++;
-      if (f.kind === 'image' && (!s.cover || f.sortTime > s.cover.sortTime)) s.cover = f;
+      if (!s.hidden && f.kind === 'image' && (!s.cover || f.sortTime > s.cover.sortTime))
+        s.cover = f;
     }
     return m;
-  }, [folders, files]);
+  }, [folders, files, hidden]);
 
   const crumbs = useMemo(() => breadcrumbs(folders, folderId), [folders, folderId]);
   const current = folderId ? folders[folderId] : undefined;
   const missing = folderId !== null && loaded && !current;
+  /** The folder being viewed is locked (or inside a locked one) and still closed. */
+  const gated = current && hidden.has(current.id) ? current : null;
 
   const entries: Entry[] = useMemo(
     () => [
@@ -146,10 +158,12 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
   useEffect(() => setSel(new Set()), [folderId, q]);
 
   const previewId = sp.get('v');
-  const previewFile = previewId ? files[previewId] : undefined;
+  const rawPreview = previewId ? files[previewId] : undefined;
+  const previewFile = rawPreview && visibleFile(rawPreview) ? rawPreview : undefined;
 
-  const open = (e: Entry) => {
+  const open = async (e: Entry) => {
     if (e.kind === 'folder') {
+      if (hidden.has(e.item.id) && !(await unlockFolder(e.item))) return;
       setQuery('');
       nav(`/f/${e.item.id}`);
     } else setSp({ v: e.item.id });
@@ -190,6 +204,7 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
     const seen = new Map<string, DFile>();
     for (const e of list) {
       if (e.kind === 'file') seen.set(e.item.id, e.item);
+      else if (hidden.has(e.item.id) && !(await unlockFolder(e.item))) continue;
       else
         for (const f of descendants({ folders, files }, e.item.id).files)
           if (f.trashedAt === null) seen.set(f.id, f);
@@ -215,8 +230,20 @@ export function useBrowser(folderId: string | null, opts: { starred?: boolean })
     setSel(new Set());
   };
 
+  /** Sharing a locked folder asks for the password first. */
+  const setSharing = (t: Entry | Entry[] | null) => {
+    if (!t) return setSharingRaw(null);
+    void (async () => {
+      for (const e of Array.isArray(t) ? t : [t])
+        if (e.kind === 'folder' && hidden.has(e.item.id) && !(await unlockFolder(e.item))) return;
+      setSharingRaw(t);
+    })();
+  };
+
   return {
     nav,
+    gated,
+    hidden,
     folders,
     files,
     loaded,

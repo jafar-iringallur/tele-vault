@@ -9,6 +9,8 @@ export interface DFolder {
   id: string;
   parentId: string | null;
   name: string;
+  /** Needs the master password to open. Stored as a hidden prefix on the encrypted name. */
+  locked: boolean;
   trashedAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -59,6 +61,10 @@ export const useDrive = create<DriveState>((set) => ({
 
 const UNREADABLE = '⚠ unreadable';
 
+/** A private-use character in front of a folder name marks it locked; the server never sees it. */
+export const LOCK_MARK = '\uE000';
+export const folderLabel = (name: string, locked: boolean) => (locked ? LOCK_MARK + name : name);
+
 export async function decryptFolder(meta: CryptoKey, r: FolderDto): Promise<DFolder> {
   let name = UNREADABLE;
   try {
@@ -66,10 +72,13 @@ export async function decryptFolder(meta: CryptoKey, r: FolderDto): Promise<DFol
   } catch {
     // keep the placeholder; one bad row must not break the drive
   }
+  const locked = name.startsWith(LOCK_MARK);
+  if (locked) name = name.slice(LOCK_MARK.length);
   return {
     id: r.id,
     parentId: r.parentId,
     name,
+    locked,
     trashedAt: r.trashedAt,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,

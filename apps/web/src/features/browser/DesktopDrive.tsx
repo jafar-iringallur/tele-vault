@@ -10,6 +10,7 @@ import { enqueueUploads } from '../../lib/transfers';
 import { SORT_LABEL, useUi, type SortMode } from '../../lib/ui';
 import { ShareFor } from '../share/ShareDialog';
 import { MoveDialog } from './MoveDialog';
+import { lockFolder, removeFolderLock, unlockFolder } from '../../lib/folderLock';
 import { Preview } from './Preview';
 import { EmptyState } from './Trash';
 import { useBrowser, type Entry } from './useBrowser';
@@ -32,7 +33,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
       items.push({
         label: one.kind === 'folder' ? 'Open' : 'Preview',
         icon: one.kind === 'folder' ? 'folder' : 'search',
-        onClick: () => v.open(one),
+        onClick: () => void v.open(one),
       });
     if (list.some((e) => e.kind === 'file')) {
       const all = list.filter((e) => e.kind === 'file').every((e) => e.item.favorite);
@@ -44,6 +45,12 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
     }
     items.push({ label: 'Download', icon: 'download', onClick: () => void v.download(list) });
     items.push({ label: 'Share', icon: 'link', onClick: () => v.setSharing(one ?? list) });
+    if (one?.kind === 'folder')
+      items.push(
+        one.item.locked
+          ? { label: 'Remove lock', icon: 'lock', onClick: () => void removeFolderLock(one.item) }
+          : { label: 'Lock folder', icon: 'lock', onClick: () => void lockFolder(one.item) },
+      );
     if (one) items.push({ label: 'Rename', icon: 'edit', onClick: () => void v.rename(one) });
     items.push({ label: 'Move to…', icon: 'move', onClick: () => v.setMoving(list) });
     items.push({
@@ -225,7 +232,14 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
         aria-label="Folder contents"
         onClick={(e) => e.target === e.currentTarget && v.clearSel()}
       >
-        {v.missing ? (
+        {v.gated ? (
+          <EmptyState icon="lock" title="This folder is locked">
+            <p className="mb-5">Enter your master password to open it.</p>
+            <button className="btn btn-primary" onClick={() => void unlockFolder(v.gated!)}>
+              Unlock folder
+            </button>
+          </EmptyState>
+        ) : v.missing ? (
           <EmptyState icon="folder" title="This folder does not exist">
             It may have been deleted.{' '}
             <Link to="/f/root" className="text-accent">
@@ -266,9 +280,10 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
                         folder={f}
                         count={s?.count ?? 0}
                         cover={s?.cover}
+                        closed={f.locked || !!s?.hidden}
                         selected={v.sel.has(f.id)}
                         selecting={selecting}
-                        onOpen={() => v.open(e)}
+                        onOpen={() => void v.open(e)}
                         onToggle={() => v.toggle(f.id)}
                         onContext={context(e)}
                         onMenu={(r) => {
@@ -294,7 +309,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
                         file={f}
                         selected={v.sel.has(f.id)}
                         selecting={selecting}
-                        onOpen={() => v.open(e)}
+                        onOpen={() => void v.open(e)}
                         onToggle={() => v.toggle(f.id)}
                         onContext={context(e)}
                       />

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Icon } from '../../components/icons';
 import { Modal } from '../../components/dialogs';
-import { Sheet, SheetItem } from '../../components/Sheet';
+import { FolderPicker } from '../../components/FolderPicker';
 import { wouldCycle } from '../../lib/drive/actions';
 import { useDrive, type DFolder } from '../../lib/drive/store';
 
@@ -35,16 +35,16 @@ interface PickerProps {
   onClose: () => void;
 }
 
-/** Phone version: a bottom sheet. */
+/** Phone version: the same folder chooser as "Save to TeleVault". */
 export function MoveSheet({ excludeIds, onPick, onClose }: PickerProps) {
-  const options = useFolderOptions(excludeIds);
   return (
-    <Sheet title="Move to" onClose={onClose}>
-      <SheetItem icon="drive" label="All files" onClick={() => onPick(null)} />
-      {options.map((o) => (
-        <SheetItem key={o.id} icon="folder" label={o.label} onClick={() => onPick(o.id)} />
-      ))}
-    </Sheet>
+    <FolderPicker
+      title="Move to"
+      excludeIds={excludeIds}
+      confirmLabel="Move to"
+      onConfirm={onPick}
+      onClose={onClose}
+    />
   );
 }
 

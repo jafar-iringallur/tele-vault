@@ -61,6 +61,21 @@ export const onLock = (fn: () => void) => {
   return () => void lockListeners.delete(fn);
 };
 
+/** Re-checks the master password without touching the session (folder locks ask for it). */
+export async function verifyPassword(password: string): Promise<boolean> {
+  const p = await api.params();
+  if (!p.initialized) throw new Error('No vault yet.');
+  const pdk = await deriveInWorker(password, fromB64u(p.kdfSalt), p.kdfParams as KdfParams);
+  const k = await api.keys();
+  try {
+    await unwrapMasterKeyWithPassword(pdk, fromB64u(k.mkWrappedPdk));
+    return true;
+  } catch (e) {
+    if (e instanceof CryptoError) return false;
+    throw e;
+  }
+}
+
 export const useSession = create<SessionState>((set) => ({
   phase: 'boot',
   keys: null,

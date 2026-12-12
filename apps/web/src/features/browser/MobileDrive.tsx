@@ -8,7 +8,9 @@ import type { DFolder } from '../../lib/drive/store';
 import { ShareFor } from '../share/ShareDialog';
 import { MoveSheet } from './MoveDialog';
 import { MobileViewer } from './MobileViewer';
+import { canSendCopy, sendCopies } from '../../lib/transfers';
 import { EmptyState } from './Trash';
+import { lockFolder, removeFolderLock, unlockFolder } from '../../lib/folderLock';
 import { useBrowser } from './useBrowser';
 
 /** Phone Files and Search screens: edge-to-edge gallery, long-press to select, bottom action bar. */
@@ -106,7 +108,14 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
       {v.syncing && <div className="h-0.5 flex-none animate-pulse bg-accent" />}
 
       <div className="min-h-0 flex-1 overflow-auto pb-28" aria-label="Contents">
-        {v.missing ? (
+        {v.gated ? (
+          <EmptyState icon="lock" title="This folder is locked">
+            <p className="mb-5">Enter your master password to open it.</p>
+            <button className="btn btn-primary" onClick={() => void unlockFolder(v.gated!)}>
+              Unlock folder
+            </button>
+          </EmptyState>
+        ) : v.missing ? (
           <EmptyState icon="folder" title="Folder not found">
             It may have been deleted.
           </EmptyState>
@@ -148,10 +157,11 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
                         height={132}
                         count={s?.count ?? 0}
                         cover={s?.cover}
+                        closed={f.locked || !!s?.hidden}
                         onMenu={() => setFolderMenu(f)}
                         selected={v.sel.has(f.id)}
                         selecting={selecting}
-                        onOpen={() => v.open({ kind: 'folder', item: f })}
+                        onOpen={() => void v.open({ kind: 'folder', item: f })}
                         onToggle={() => v.toggle(f.id)}
                         onLongPress={() => v.toggle(f.id)}
                       />
@@ -175,7 +185,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
                       radius="rounded-none"
                       selected={v.sel.has(f.id)}
                       selecting={selecting}
-                      onOpen={() => v.open({ kind: 'file', item: f })}
+                      onOpen={() => void v.open({ kind: 'file', item: f })}
                       onToggle={() => v.toggle(f.id)}
                       onLongPress={() => v.toggle(f.id)}
                     />
@@ -193,9 +203,18 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
             <Action icon="star" label="Star" onClick={() => void v.star(v.selected)} />
           )}
           <Action icon="download" label="Download" onClick={() => void v.download(v.selected)} />
+          {canSendCopy && v.selected.some((e) => e.kind === 'file') && (
+            <Action
+              icon="share"
+              label="Send"
+              onClick={() =>
+                void sendCopies(v.selected.flatMap((e) => (e.kind === 'file' ? [e.item] : [])))
+              }
+            />
+          )}
           <Action
             icon="link"
-            label="Share"
+            label="Link"
             onClick={() => v.setSharing(v.selected.length === 1 ? v.selected[0]! : v.selected)}
           />
           {v.selected.length === 1 && (
@@ -225,13 +244,13 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
         <Sheet title={folderMenu.name} onClose={() => setFolderMenu(null)}>
           {(
             [
-              ['folder', 'Open', () => v.open({ kind: 'folder', item: folderMenu })],
+              ['folder', 'Open', () => void v.open({ kind: 'folder', item: folderMenu })],
               [
                 'download',
                 'Download',
                 () => void v.download([{ kind: 'folder', item: folderMenu }]),
               ],
-              ['link', 'Share', () => v.setSharing({ kind: 'folder', item: folderMenu })],
+              ['link', 'Share link', () => v.setSharing({ kind: 'folder', item: folderMenu })],
               ['edit', 'Rename', () => void v.rename({ kind: 'folder', item: folderMenu })],
               ['move', 'Move to…', () => v.setMoving([{ kind: 'folder', item: folderMenu }])],
             ] as const
@@ -246,6 +265,15 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
               }}
             />
           ))}
+          <SheetItem
+            icon="lock"
+            label={folderMenu.locked ? 'Remove lock' : 'Lock folder'}
+            onClick={() => {
+              const f = folderMenu;
+              setFolderMenu(null);
+              void (f.locked ? removeFolderLock(f) : lockFolder(f));
+            }}
+          />
           <SheetItem
             icon="trash"
             label="Move to trash"
@@ -287,7 +315,7 @@ function Action({
   onClick,
   danger,
 }: {
-  icon: 'download' | 'edit' | 'move' | 'trash' | 'star' | 'link';
+  icon: 'download' | 'edit' | 'move' | 'trash' | 'star' | 'link' | 'share';
   label: string;
   onClick: () => void;
   danger?: boolean;

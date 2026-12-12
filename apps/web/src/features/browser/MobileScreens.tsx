@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CameraBackupCard } from '../../components/CameraBackupCard';
+import { AppLockCard } from '../../components/AppLockCard';
 import { ANDROID_APK_URL, apiBase, clearServer, isNativeApp } from '../../lib/env';
 import { useState } from 'react';
 import { FileIcon, Icon } from '../../components/icons';
@@ -147,6 +148,7 @@ export function MobileSettings() {
           <h2 className="mb-3 text-sm font-semibold text-sub">Appearance</h2>
           <ThemePicker />
         </section>
+        {isNativeApp && <AppLockCard />}
         {isNativeApp && <CameraBackupCard />}
         {!isNativeApp && /android/i.test(navigator.userAgent) && (
           <section className="rounded-3xl bg-paper2 p-4">

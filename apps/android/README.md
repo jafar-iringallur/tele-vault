@@ -48,3 +48,13 @@ Keep the keystore backed up: losing it means users must uninstall before install
 ## Share to TeleVault
 
 Select photos in Gallery (or any app) → Share → TeleVault → choose a folder → Save.
+
+## Transfers and sending copies
+
+- While files upload, a "Uploading N files…" notification keeps the app running in the background. If you force-close the app, unfinished uploads stop.
+- In a file's menu, "Send a copy…" (and "Send" in selection mode) decrypts the original file and opens Android's share sheet, so you can send it to WhatsApp, email and so on.
+
+## App lock and folder lock
+
+- Settings → App lock asks for your fingerprint, face or phone screen lock before TeleVault opens (also hides it from screenshots and recents).
+- A folder's ⋮ menu has "Lock folder": it then shows no preview, and opening it needs your master password.

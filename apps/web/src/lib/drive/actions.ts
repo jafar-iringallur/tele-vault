@@ -4,6 +4,7 @@ import type { BatchOp, FileDto, FolderDto } from '../api/types';
 import { requireKeys } from '../session';
 import {
   descendants,
+  folderLabel,
   isInsideTrashedFolder,
   recordRows,
   syncNow,
@@ -44,19 +45,24 @@ function patchLocal(
   return () => useDrive.setState((s) => ({ [kind]: { ...s[kind], ...saved } }) as never);
 }
 
-export async function createFolder(parentId: string | null, name: string): Promise<void> {
+export async function createFolder(parentId: string | null, name: string): Promise<string> {
   const { meta } = requireKeys();
   const id = uuidv7();
-  const nameEnc = await encryptField(meta, name, 'folders', 'name_enc', id);
+  const nameEnc = await encryptField(meta, folderLabel(name, false), 'folders', 'name_enc', id);
   const row = await api.createFolder({ id, parentId, nameEnc });
   await recordRows([row], []);
+  return id;
 }
 
-export async function renameFolder(id: string, name: string): Promise<void> {
+export async function renameFolder(
+  id: string,
+  name: string,
+  locked = useDrive.getState().folders[id]?.locked ?? false,
+): Promise<void> {
   const { meta } = requireKeys();
-  const nameEnc = await encryptField(meta, name, 'folders', 'name_enc', id);
+  const nameEnc = await encryptField(meta, folderLabel(name, locked), 'folders', 'name_enc', id);
   await optimistic(
-    () => patchLocal('folders', [id], { name }),
+    () => patchLocal('folders', [id], { name, locked }),
     async () => void (await recordRows([await api.patchFolder(id, { nameEnc })], [])),
     'Rename failed',
   );

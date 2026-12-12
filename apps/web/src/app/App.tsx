@@ -8,6 +8,8 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { Setup } from '../features/auth/Setup';
 import { Unlock } from '../features/auth/Unlock';
 import { DialogHost } from '../components/dialogs';
+import { AppLockScreen } from '../components/AppLockScreen';
+import { startAppLock } from '../lib/appLock';
 import { DesktopDrive } from '../features/browser/DesktopDrive';
 import { MobileDrive } from '../features/browser/MobileDrive';
 import { MobileSettings, MobileTrash } from '../features/browser/MobileScreens';
@@ -87,7 +89,7 @@ function Toast() {
   );
 }
 
-export function App() {
+function AppInner() {
   const phase = useSession((s) => s.phase);
   const loc = useLocation();
   const navigate = useNavigate();
@@ -157,6 +159,16 @@ export function App() {
       <TransfersPanel />
       <Toast />
       <DialogHost />
+    </>
+  );
+}
+
+export function App() {
+  useEffect(() => startAppLock(), []);
+  return (
+    <>
+      <AppInner />
+      <AppLockScreen />
     </>
   );
 }

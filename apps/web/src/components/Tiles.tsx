@@ -121,6 +121,7 @@ export function FolderTile({
   folder,
   count,
   cover,
+  closed = false,
   height = 148,
   onMenu,
   ...p
@@ -128,6 +129,8 @@ export function FolderTile({
   folder: DFolder;
   count: number;
   cover?: DFile;
+  /** Locked and not opened: no preview, no item count. */
+  closed?: boolean;
   height?: number;
   /** Opens the folder's actions, anchored to the ⋮ button. */
   onMenu?: (anchor: DOMRect) => void;
@@ -147,11 +150,16 @@ export function FolderTile({
       {...h}
     >
       <div className="relative min-h-0 flex-1 overflow-hidden bg-fill">
-        {cover ? (
+        {cover && !closed ? (
           <Thumb file={cover} />
         ) : (
           <div className="flex h-full items-center justify-center">
             <Icon name="folder" size={44} className="text-faint" />
+            {folder.locked && (
+              <span className="absolute right-3 bottom-2 grid size-7 place-items-center rounded-full bg-fill-muted text-sub">
+                <Icon name="lock" size={16} />
+              </span>
+            )}
           </div>
         )}
         <div className="shade" />
@@ -159,7 +167,7 @@ export function FolderTile({
       <div className="flex-none bg-paper2 px-3 py-2">
         <div className="truncate text-[13px] font-semibold">{folder.name}</div>
         <div className="text-xs text-sub">
-          {count} item{count === 1 ? '' : 's'}
+          {closed ? 'Locked' : `${count} item${count === 1 ? '' : 's'}`}
         </div>
       </div>
       <CheckButton onToggle={p.onToggle} label={`Select folder ${folder.name}`} />

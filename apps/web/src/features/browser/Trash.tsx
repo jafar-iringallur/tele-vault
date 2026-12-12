@@ -72,7 +72,7 @@ export function EmptyState({
   title,
   children,
 }: {
-  icon: 'folder' | 'cloudUp' | 'search' | 'trash' | 'star' | 'link';
+  icon: 'folder' | 'cloudUp' | 'search' | 'trash' | 'star' | 'link' | 'lock';
   title: string;
   children?: React.ReactNode;
 }) {

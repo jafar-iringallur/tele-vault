@@ -8,6 +8,8 @@ type Dialog =
       label: string;
       initial: string;
       confirm: string;
+      secret: boolean;
+      note?: string;
       resolve: (v: string | null) => void;
     }
   | {
@@ -27,6 +29,9 @@ export const askText = (o: {
   label: string;
   initial?: string;
   confirm?: string;
+  /** Hide what is typed (password prompts). */
+  secret?: boolean;
+  note?: string;
 }): Promise<string | null> =>
   new Promise((resolve) =>
     useDialog.setState({
@@ -36,6 +41,8 @@ export const askText = (o: {
         label: o.label,
         initial: o.initial ?? '',
         confirm: o.confirm ?? 'OK',
+        secret: o.secret ?? false,
+        note: o.note,
         resolve,
       },
     }),
@@ -81,7 +88,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div
-      className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4"
+      className="fade-in fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -107,6 +114,7 @@ export function DialogHost() {
       setText(d.initial);
       setTimeout(() => {
         input.current?.focus();
+        if (d.secret) return;
         const dot = d.initial.lastIndexOf('.');
         input.current?.setSelectionRange(0, dot > 0 ? dot : d.initial.length);
       }, 30);
@@ -125,12 +133,14 @@ export function DialogHost() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim()) close(text.trim());
+            if (d.secret ? text : text.trim()) close(d.secret ? text : text.trim());
           }}
         >
           <label className="field">
             <input
               ref={input}
+              type={d.secret ? 'password' : 'text'}
+              autoComplete={d.secret ? 'current-password' : 'off'}
               value={text}
               placeholder=" "
               onChange={(e) => setText(e.target.value)}
@@ -138,11 +148,16 @@ export function DialogHost() {
             />
             <span>{d.label}</span>
           </label>
+          {d.note && <p className="mt-2 text-sm text-sub">{d.note}</p>}
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" className="btn btn-text" onClick={() => close(null)}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-text font-semibold" disabled={!text.trim()}>
+            <button
+              type="submit"
+              className="btn btn-text font-semibold"
+              disabled={!(d.secret ? text : text.trim())}
+            >
               {d.confirm}
             </button>
           </div>
