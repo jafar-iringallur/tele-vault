@@ -68,6 +68,17 @@ export function seedDemo() {
         2_400_000 + i * 90_000,
       ),
     ),
+    ...Array.from({ length: 12 }, (_, i) =>
+      file(
+        30 + i,
+        `IMG_${4300 + i}.jpg`,
+        'image',
+        'image/jpeg',
+        null,
+        i < 6 ? 0 : 1,
+        2_000_000 + i * 70_000,
+      ),
+    ),
     file(20, 'Passport scan.pdf', 'pdf', 'application/pdf', null, 3, 1_820_000),
     file(21, 'Trip notes.txt', 'text', 'text/plain', null, 3, 4_300),
     file(22, 'Birthday.mp4', 'video', 'video/mp4', null, 12, 48_000_000),

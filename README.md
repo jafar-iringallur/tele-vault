@@ -12,6 +12,18 @@ between (Cloudflare, Telegram) can read your files, file names or folders.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jafar-iringallur/tele-vault)
 
+<p align="center">
+  <img src="docs/screenshots/desktop-dark.png" alt="TeleVault on desktop, dark theme" width="49%" />
+  <img src="docs/screenshots/desktop-light.png" alt="TeleVault on desktop, light theme" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/mobile-files-dark.png" alt="Phone interface, dark theme" width="24%" />
+  <img src="docs/screenshots/mobile-files-light.png" alt="Phone interface, light theme" width="24%" />
+  <img src="docs/screenshots/mobile-settings.png" alt="Phone settings screen" width="24%" />
+</p>
+
+<sub>Screenshots use generated sample images, not real data.</sub>
+
 - Photo-gallery style drive with folders, search, trash, drag-and-drop upload and a full-screen
   viewer with previous/next
 - Separate phone and desktop interfaces, light and dark themes, installable as a PWA
