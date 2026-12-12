@@ -1,0 +1,28 @@
+#:schema node_modules/wrangler/config-schema.json
+#
+# One Worker serves both the web app (static assets) and the API (/v1/*, /health).
+# Same origin means no CORS and no URL to configure.
+name = "televault"
+main = "workers/api/src/index.ts"
+compatibility_date = "2025-09-01"
+keep_vars = true
+
+[assets]
+directory = "apps/web/dist"
+binding = "ASSETS"
+# Unknown paths get index.html, so deep links like /f/<folder> work after a reload.
+not_found_handling = "single-page-application"
+# The Worker handles the API; everything else is served straight from the assets.
+run_worker_first = ["/v1/*", "/health"]
+
+# Encrypted metadata. Cloudflare creates the database for you on deploy.
+[[d1_databases]]
+binding = "DB"
+database_name = "televault"
+migrations_dir = "workers/api/migrations"
+
+# Configuration lives in secrets, never in this file (see .dev.vars.example):
+#   SETUP_SECRET   random string, 16+ characters
+#   TG_BOT_TOKEN   token from @BotFather
+#   TG_CHAT_ID     id of your private channel, e.g. -1001234567890
+# Set them in the deploy form, in the Cloudflare dashboard, or with `npx wrangler secret put NAME`.

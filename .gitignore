@@ -1,0 +1,25 @@
+# dependencies and build output
+node_modules
+dist
+coverage
+*.log
+*.tsbuildinfo
+
+# Cloudflare / Wrangler local state
+.wrangler
+
+# secrets and local configuration: never commit these
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# editor / OS / tooling
+.DS_Store
+.idea
+.vscode
+.claude

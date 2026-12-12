@@ -1,0 +1,121 @@
+import { z } from 'zod';
+import { BATCH_MAX_OPS, SYNC_PAGE_SIZE } from './constants';
+
+/** Every body is validated with these. `.strict()` rejects unknown fields. */
+
+const b64u = z.string().regex(/^[A-Za-z0-9_-]*$/);
+const id = z.string().uuid();
+const encField = b64u.min(1).max(4096);
+
+export const kdfParamsSchema = z
+  .object({
+    m: z.number().int().min(8),
+    t: z.number().int().min(1),
+    p: z.number().int().min(1),
+    v: z.literal(1),
+  })
+  .strict();
+
+export const vaultSetupSchema = z
+  .object({
+    setupSecret: z.string().min(16),
+    kdfSalt: b64u.min(1),
+    kdfParams: kdfParamsSchema,
+    mkWrappedPdk: b64u.min(1),
+    mkWrappedRk: b64u.min(1),
+    authHash: b64u.min(1),
+    recoveryAuthHash: b64u.min(1),
+    tgChannelId: z.string().optional(),
+    tgAccessHash: z.string().optional(),
+  })
+  .strict();
+
+export const vaultChannelSchema = z
+  .object({ tgChannelId: z.string().min(1), tgAccessHash: z.string().min(1) })
+  .strict();
+
+export const vaultPasswordSchema = z
+  .object({
+    kdfSalt: b64u.min(1),
+    kdfParams: kdfParamsSchema,
+    mkWrappedPdk: b64u.min(1),
+    authHash: b64u.min(1),
+  })
+  .strict();
+
+export const folderCreateSchema = z
+  .object({ id, parentId: id.nullable(), nameEnc: encField })
+  .strict();
+
+export const folderPatchSchema = z
+  .object({
+    nameEnc: encField.optional(),
+    parentId: id.nullable().optional(),
+    trashed: z.boolean().optional(),
+  })
+  .strict();
+
+export const fileKindSchema = z.enum(['image', 'video', 'audio', 'pdf', 'text', 'other']);
+
+export const tgPartSchema = z
+  .object({
+    msgId: z.number().int().positive(),
+    /** Telegram file_id: opaque, and useless without the bot token. */
+    fileId: z.string().min(1).max(256),
+    size: z.number().int().positive(),
+    firstChunk: z.number().int().min(0),
+    chunkCount: z.number().int().positive(),
+  })
+  .strict();
+
+export const fileCreateSchema = z
+  .object({
+    id,
+    folderId: id.nullable(),
+    nameEnc: encField,
+    mimeEnc: encField,
+    extraEnc: b64u.max(8192).nullable().optional(),
+    kind: fileKindSchema,
+    sizePlain: z.number().int().min(0),
+    sizeEnc: z.number().int().positive(),
+    chunkCount: z.number().int().positive(),
+    fkWrapped: b64u.min(1),
+    dedupMac: b64u.nullable().optional(),
+    tgParts: z.array(tgPartSchema).min(1),
+    hasThumb: z.boolean().default(false),
+    sortTime: z.number().int(),
+  })
+  .strict();
+
+export const filePatchSchema = z
+  .object({
+    nameEnc: encField.optional(),
+    folderId: id.nullable().optional(),
+    favorite: z.boolean().optional(),
+    trashed: z.boolean().optional(),
+  })
+  .strict();
+
+export const batchSchema = z
+  .object({
+    ops: z
+      .array(
+        z.discriminatedUnion('op', [
+          z.object({ op: z.literal('patch_file'), id, patch: filePatchSchema }).strict(),
+          z.object({ op: z.literal('patch_folder'), id, patch: folderPatchSchema }).strict(),
+        ]),
+      )
+      .min(1)
+      .max(BATCH_MAX_OPS),
+  })
+  .strict();
+
+export const syncQuerySchema = z.object({
+  since: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(SYNC_PAGE_SIZE).default(SYNC_PAGE_SIZE),
+});
+
+export type VaultSetupBody = z.infer<typeof vaultSetupSchema>;
+export type FolderCreateBody = z.infer<typeof folderCreateSchema>;
+export type FileCreateBody = z.infer<typeof fileCreateSchema>;
+export type BatchBody = z.infer<typeof batchSchema>;

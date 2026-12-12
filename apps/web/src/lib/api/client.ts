@@ -1,0 +1,160 @@
+import { API_URL } from '../env';
+import type {
+  BatchOp,
+  FileDto,
+  FilePatchDto,
+  FolderDto,
+  FolderPatchDto,
+  SyncPage,
+  VaultParams,
+} from './types';
+
+export class ApiHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    /** Seconds to wait before retrying (Telegram flood wait). */
+    readonly retryAfter?: number,
+  ) {
+    super(message);
+  }
+}
+
+function toError(status: number, json: unknown): ApiHttpError {
+  const e = (json as { error?: { code?: string; message?: string; retryAfter?: number } } | null)
+    ?.error;
+  return new ApiHttpError(
+    status,
+    e?.code ?? 'error',
+    e?.message ?? `HTTP ${status}`,
+    e?.retryAfter,
+  );
+}
+
+let bearer: string | null = null;
+export const setApiToken = (t: string | null) => {
+  bearer = t;
+};
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  token: string | null = bearer,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiHttpError(0, 'network', 'Cannot reach the server.');
+  }
+  const text = await res.text();
+  const json = text ? (JSON.parse(text) as unknown) : null;
+  if (!res.ok) {
+    throw toError(res.status, json);
+  }
+  return json as T;
+}
+
+export interface TgCheck {
+  ok: boolean;
+  bot: string | null;
+  channel: string | null;
+  canPost: boolean;
+  canDelete: boolean;
+  problems: string[];
+}
+
+/** Upload with progress (fetch cannot report upload progress, XHR can). */
+function uploadBytes(
+  path: string,
+  bytes: Uint8Array,
+  onProgress: (sent: number) => void,
+  signal?: AbortSignal,
+): Promise<{ msgId: number; fileId: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}${path}`);
+    if (bearer) xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => onProgress(Math.min(e.loaded, bytes.length));
+    xhr.onerror = () => reject(new ApiHttpError(0, 'network', 'Cannot reach the server.'));
+    xhr.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
+    xhr.onload = () => {
+      let json: unknown = null;
+      try {
+        json = JSON.parse(xhr.responseText);
+      } catch {
+        // non-JSON error body
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(json as { msgId: number; fileId: string });
+      else reject(toError(xhr.status, json));
+    };
+    signal?.addEventListener('abort', () => xhr.abort());
+    xhr.send(bytes as unknown as XMLHttpRequestBodyInit);
+  });
+}
+
+export const api = {
+  tgCheck: (setupSecret: string) =>
+    fetch(`${API_URL}/v1/tg/check`, { headers: { 'X-Setup-Secret': setupSecret } }).then(
+      async (res) => {
+        const json = await res.json().catch(() => null);
+        if (!res.ok) throw toError(res.status, json);
+        return json as TgCheck;
+      },
+    ),
+  tgUpload: uploadBytes,
+  tgDownload: async (fileId: string, signal?: AbortSignal): Promise<Uint8Array> => {
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/v1/tg/file?fileId=${encodeURIComponent(fileId)}`, {
+        headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+        signal,
+      });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      throw new ApiHttpError(0, 'network', 'Cannot reach the server.');
+    }
+    if (!res.ok) throw toError(res.status, await res.json().catch(() => null));
+    return new Uint8Array(await res.arrayBuffer());
+  },
+  tgDelete: (msgIds: number[]) => request<{ ok: true }>('POST', '/v1/tg/delete', { msgIds }),
+  params: () => request<VaultParams>('GET', '/v1/vault/params'),
+  setup: (body: unknown) => request<{ ok: true }>('POST', '/v1/vault/setup', body),
+  keys: () =>
+    request<{ mkWrappedPdk: string; tgChannelId: string | null; tgAccessHash: string | null }>(
+      'GET',
+      '/v1/vault/keys',
+    ),
+  setChannel: (tgChannelId: string, tgAccessHash: string) =>
+    request('PUT', '/v1/vault/channel', { tgChannelId, tgAccessHash }),
+  sync: (since: number, limit = 500) =>
+    request<SyncPage>('GET', `/v1/sync?since=${since}&limit=${limit}`),
+  createFolder: (body: { id: string; parentId: string | null; nameEnc: string }) =>
+    request<FolderDto>('POST', '/v1/folders', body),
+  patchFolder: (id: string, patch: FolderPatchDto) =>
+    request<FolderDto>('PATCH', `/v1/folders/${id}`, patch),
+  deleteFolder: (id: string) => request('DELETE', `/v1/folders/${id}`),
+  createFile: (body: Record<string, unknown>) => request<FileDto>('POST', '/v1/files', body),
+  patchFile: (id: string, patch: FilePatchDto) =>
+    request<FileDto>('PATCH', `/v1/files/${id}`, patch),
+  deleteFile: (id: string) => request('DELETE', `/v1/files/${id}`),
+  batch: (ops: BatchOp[]) => request<{ ok: true }>('POST', '/v1/batch', { ops }),
+  usage: () =>
+    request<{
+      files: number;
+      folders: number;
+      thumbs: number;
+      storedBytes: number;
+      approxDbBytes: number;
+    }>('GET', '/v1/usage'),
+};

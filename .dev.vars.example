@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development (that file is git-ignored).
+# On Cloudflare these are set as secrets / variables instead (see README).
+
+# Any random string of 16+ characters. You type it once on the setup screen to prove you own
+# this deployment, e.g. generate one with: openssl rand -hex 24
+SETUP_SECRET=
+
+# Token from @BotFather. Never share it or commit it.
+TG_BOT_TOKEN=
+
+# Id of your private channel, starts with -100 (the bot must be an admin of it).
+TG_CHAT_ID=

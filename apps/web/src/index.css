@@ -1,0 +1,384 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+/* Design tokens. Light and dark share one structure: background levels, three text strengths,
+   alpha fills and strokes, and one accent. Dark follows the system unless the user chose. */
+:root {
+  --bg: #ffffff;
+  --paper: #ffffff;
+  --paper2: #f6f6f8;
+  --search: #f1f1f4;
+  --ink: #000000;
+  --sub: rgb(0 0 0 / 0.6);
+  --faint: rgb(0 0 0 / 0.45);
+  --fill-muted: rgb(0 0 0 / 0.12);
+  --fill: rgb(0 0 0 / 0.05);
+  --fill-hover: rgb(0 0 0 / 0.09);
+  --stroke: rgb(0 0 0 / 0.12);
+  --stroke-faint: rgb(0 0 0 / 0.07);
+  --accent: #6d4aff;
+  --accent-dark: #5a35e8;
+  --accent-light: #8f73ff;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(109 74 255 / 0.12);
+  --danger: #e03131;
+  --success: #2f9e44;
+  --backdrop: rgb(255 255 255 / 0.92);
+  --shadow-menu: 0 0 6px rgb(0 0 0 / 0.16), 0 3px 12px rgb(0 0 0 / 0.14);
+  --shadow-paper: 0 0 10px rgb(0 0 0 / 0.2);
+  --scrim: rgb(0 0 0 / 0.4);
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #000000;
+  --paper: #1b1b1b;
+  --paper2: #252525;
+  --search: #1b1b1b;
+  --ink: #ffffff;
+  --sub: rgb(255 255 255 / 0.7);
+  --faint: rgb(255 255 255 / 0.5);
+  --fill-muted: rgb(255 255 255 / 0.16);
+  --fill: rgb(255 255 255 / 0.08);
+  --fill-hover: rgb(255 255 255 / 0.14);
+  --stroke: rgb(255 255 255 / 0.16);
+  --stroke-faint: rgb(255 255 255 / 0.1);
+  --accent: #8b6dff;
+  --accent-dark: #7655f5;
+  --accent-light: #a791ff;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(139 109 255 / 0.2);
+  --danger: #ff6b6b;
+  --success: #51cf66;
+  --backdrop: rgb(0 0 0 / 0.9);
+  --shadow-menu: 0 0 6px rgb(0 0 0 / 0.5), 0 3px 12px rgb(0 0 0 / 0.4);
+  --shadow-paper: 0 2px 12px rgb(0 0 0 / 0.75);
+  --scrim: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-paper: var(--paper);
+  --color-paper2: var(--paper2);
+  --color-search: var(--search);
+  --color-ink: var(--ink);
+  --color-sub: var(--sub);
+  --color-faint: var(--faint);
+  --color-fill: var(--fill);
+  --color-fillhover: var(--fill-hover);
+  --color-stroke: var(--stroke);
+  --color-accent: var(--accent);
+  --color-accentsoft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  /* aliases used by older components */
+  --color-canvas: var(--bg);
+  --color-surface: var(--paper);
+  --color-chip: var(--fill);
+  --color-hover: var(--fill-hover);
+  --color-selected: var(--accent-soft);
+  --color-line: var(--stroke);
+  --color-blue: var(--accent);
+  --font-sans:
+    'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+@layer components {
+  /* ---- buttons ---- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 44px;
+    padding: 0 1.4rem;
+    border-radius: 12px;
+    border: 0;
+    background: var(--fill-hover);
+    color: var(--ink);
+    font-weight: 600;
+    transition:
+      background 0.15s,
+      transform 0.1s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--fill-muted);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+  .btn-text {
+    background: transparent;
+    padding: 0 1rem;
+  }
+  .btn-danger {
+    color: var(--danger);
+  }
+  .btn-danger.btn-primary {
+    background: var(--danger);
+    color: #fff;
+  }
+  .btn-block {
+    width: 100%;
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--sub);
+    flex: none;
+    transition: background 0.15s;
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: var(--fill-hover);
+    color: var(--ink);
+  }
+  .icon-btn:disabled {
+    opacity: 0.4;
+  }
+
+  /* ---- text and surfaces ---- */
+  .card {
+    background: var(--paper);
+    border-radius: 20px;
+  }
+  .muted {
+    color: var(--sub);
+  }
+  .error {
+    color: var(--danger);
+    font-size: 0.875rem;
+  }
+  .bar {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--fill-muted);
+    overflow: hidden;
+  }
+  .bar > div {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.2s;
+  }
+
+  /* ---- filled text field with floating label ---- */
+  .field {
+    position: relative;
+    display: block;
+  }
+  .field input {
+    width: 100%;
+    height: 56px;
+    padding: 20px 16px 0;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--fill);
+    font-size: 16px;
+    color: var(--ink);
+  }
+  .field input:hover {
+    background: var(--fill-hover);
+  }
+  .field input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--fill);
+  }
+  .field span {
+    position: absolute;
+    left: 17px;
+    top: 18px;
+    color: var(--sub);
+    pointer-events: none;
+    transition: all 0.12s;
+  }
+  .field input:focus + span,
+  .field input:not(:placeholder-shown) + span {
+    top: 8px;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+  }
+  .field input:focus + span {
+    color: var(--accent);
+  }
+
+  /* ---- gallery tiles ---- */
+  .tile {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 1;
+    background: var(--fill);
+    transition:
+      transform 0.15s,
+      border-radius 0.15s;
+    cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .tile[data-selected='true'] {
+    transform: scale(0.86);
+    border-radius: 14px;
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+  .tile .check {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 2px solid #fff;
+    background: rgb(0 0 0 / 0.25);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tile:hover .check,
+  .tile[data-selecting='true'] .check,
+  .tile[data-selected='true'] .check {
+    opacity: 1;
+  }
+  .tile[data-selected='true'] .check {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .tile .shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgb(0 0 0 / 0.38), transparent 40%);
+    opacity: 0;
+    transition: opacity 0.12s;
+    pointer-events: none;
+  }
+  .tile:hover .shade {
+    opacity: 1;
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+}
+@keyframes slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.slide-next {
+  animation: slide-next 0.25s ease-out;
+}
+.slide-prev {
+  animation: slide-prev 0.25s ease-out;
+}
+.fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+.pop {
+  animation: pop 0.15s ease-out;
+}
+.sheet-up {
+  animation: sheet-up 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drawer-in {
+  animation: drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.25);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+.spinner.dark {
+  border-color: var(--accent-soft);
+  border-top-color: var(--accent);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

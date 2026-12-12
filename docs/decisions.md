@@ -1,0 +1,34 @@
+# Decisions
+
+Choices made where the development plan is silent (spec: "choose the simplest option that keeps every security rule").
+
+1. **Empty files** have exactly one chunk: an empty plaintext with `isLast = 1`. Chunk count is `max(1, ceil(size / 1 MiB))`. This lets truncation of a zero-byte file be detected.
+2. **Last-chunk detection** in streams: the final unit is the one before end-of-stream, so a file whose size is an exact multiple of 1 MiB ends with a full-size chunk flagged `isLast`.
+3. **MK is imported twice, non-extractable** (AES-GCM for wrapping file keys, HKDF for sub-keys). Same for the password key and the recovery key. Raw bytes are zeroed right after import.
+4. **Auth token** is the base64url of `HKDF(PDK, "tv/auth/v1")` (32 bytes). The Worker hashes the decoded bytes with SHA-256 and compares in constant time. The recovery token uses the same info string under the RK, and is accepted only by `POST /v1/vault/recover`.
+5. **AAD for wrapped keys** is domain-separated: `vault:mk_wrapped_pdk:1`, `vault:mk_wrapped_rk:1`, `files:fk_wrapped:<fileId>`.
+6. **Passwords are NFKC-normalised** before Argon2id so the same password typed on different keyboards/OSes unlocks.
+7. **Auth rate limit** uses fixed 15-minute windows keyed by `CF-Connecting-IP` (`auth_failures`, migration 0002).
+8. **Recovery key display** is base32 (52 chars, grouped by 4). The 24-word form is deferred to the setup wizard (Phase 1).
+
+## Phase 1
+
+9. **Telegram via the Bot API, not a user login (plan revised).** No phone, code, 2FA, `api_id` or MTProto in the app. A bot made with @BotFather stores the encrypted parts in a private channel. The bot token (`TG_BOT_TOKEN`, a Worker secret) and channel id (`TG_CHAT_ID`) never reach the browser; the Worker proxies `sendDocument`, `getFile` and `deleteMessage` behind the vault bearer token. A leaked token exposes only ciphertext, and never your personal Telegram account.
+10. **Bot limits shape the format.** Bots upload up to 50 MB but download up to 20 MB per file. Each encrypted part is therefore one message of at most 19 chunks (19,923,280 bytes). Larger files become several parts. Because a part is fully buffered in memory, a failed upload or download is simply retried. Telegram's `file_id` is stored per part (`tg_parts.fileId`) next to `msgId`. Scope for now: images and other small files.
+11. **Hashing and chunk encryption run on the main thread for now.** WebCrypto AES-GCM is already off-thread, and hash-wasm SHA-256 is fast; only Argon2id (the slow step) runs in a Web Worker. A worker pool arrives with thumbnails in Phase 2.
+12. **Duplicate check hashes the file in a first read pass** before uploading, so the prompt appears before any bytes leave the device. "Keep both" stores the second copy with no `dedup_mac` (the unique index allows one live row per MAC).
+13. **TanStack Query is not used.** The encrypted IndexedDB mirror plus a Zustand store already hold all server data, so there is nothing for a request cache to add.
+14. **Recovery-key confirmation** asks for 3 random 4-character groups of the base32 key (not 3 words).
+15. **Setup creates the vault before the recovery key is confirmed** (as in the plan's flow). If the user abandons the wizard after that step, the vault exists and the recovery key is only shown in that tab.
+16. **Folder delete = trash the subtree in `/v1/batch` calls of up to 100**, then delete-forever removes Telegram messages first, then writes D1 tombstones, deepest folders first.
+17. **Wrangler 4** (not 3): wrangler 3's workerd would not start on this macOS version.
+18. **Flood control** comes back from the Worker as HTTP 429 `flood_wait` with `retryAfter`. The web client waits, shows the countdown, and retries without using up attempts. Uploads are spaced 3 s apart (bots may post about 20 messages a minute to one chat).
+19. **Setup check.** `GET /v1/tg/check` (needs `X-Setup-Secret`) verifies the token, the channel, and that the bot is an administrator with post and delete rights, and lists what is wrong. The wizard runs it before asking for a master password.
+
+## Release
+
+20. **One Worker, one origin.** The Worker serves the built web app (static assets with SPA fallback) and the API, using `run_worker_first = ["/v1/*", "/health"]`. No CORS, no Pages project and no API URL to configure, which also makes the Deploy to Cloudflare button a single step. `ALLOWED_ORIGIN` is optional and, when unset, no cross-origin access is allowed.
+21. **Configuration is secrets only.** `SETUP_SECRET`, `TG_BOT_TOKEN` and `TG_CHAT_ID` are not in `wrangler.toml`; the deploy form prompts for them from `.dev.vars.example`. D1 has no `database_id` in the repo, so Cloudflare provisions a fresh database per deployment.
+22. **Setup secret hardening.** Both setup endpoints refuse to work when `SETUP_SECRET` is missing or shorter than 16 characters, and rate limit wrong guesses per IP (reusing `auth_failures` with a `setup:` key prefix).
+23. **Strict CSP from `_headers`.** Scripts, connections, fonts and images are same-origin only (plus `blob:` for decrypted media and `wasm-unsafe-eval` for Argon2id). Inline style attributes are allowed because the UI positions swipe gestures with them.
+24. **Dependency policy.** Production dependencies must pass `pnpm audit --prod` (checked in CI); Dependabot opens weekly update PRs.

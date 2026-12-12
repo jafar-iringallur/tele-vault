@@ -1,0 +1,19 @@
+export interface Env {
+  DB: D1Database;
+  /** Static assets (the web app). Present when deployed as one Worker; absent in unit tests. */
+  ASSETS?: Fetcher;
+  /**
+   * Optional. Only needed when the web app is hosted on a different origin than this Worker
+   * (for example `vite dev` on another port). Same-origin deployments leave it unset and no
+   * cross-origin access is allowed at all.
+   */
+  ALLOWED_ORIGIN?: string;
+  /** Secret, 16+ characters. Required once, to create the vault and to run the setup check. */
+  SETUP_SECRET: string;
+  /** Secret: the BotFather token. Never sent to the browser. */
+  TG_BOT_TOKEN: string;
+  /** Id of the private storage channel, e.g. -1001234567890 (the bot must be its admin). */
+  TG_CHAT_ID: string;
+}
+
+export type AppEnv = { Bindings: Env };
