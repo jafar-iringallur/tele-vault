@@ -34,3 +34,15 @@ Choices made where the development plan is silent (spec: "choose the simplest op
 24. **Dependency policy.** Production dependencies must pass `pnpm audit --prod` (checked in CI); Dependabot opens weekly update PRs.
 25. **Stay unlocked across refreshes.** The master `Secret` (two non-extractable `CryptoKey`s) is stored in IndexedDB with the API token encrypted under it; the password and raw key bytes are never stored. Default on, 7 days idle, one switch (unlock screen, drawer, Settings). Trade-off: someone with access to the unlocked browser profile can open the vault, which is why it is described as for personal devices and easy to turn off.
 26. **Install prompt.** `beforeinstallprompt` is captured and replayed from our own bottom sheet on Android; iOS gets the manual Share steps. It appears once per device after the vault opens and can be reopened from Settings. The manifest has PNG icons (any + maskable), and `apple-touch-icon` for iOS.
+
+## 27. Thumbnails on device, stored encrypted in D1
+
+Thumbnails (~480 px WebP/JPEG, ≤ ~25 KB) are made in the browser at upload, sealed with the metadata key (AAD bound to the file id) and stored in a D1 `thumbs` table. The grid fetches them in batches and caches the encrypted bytes in IndexedDB, so browsing never touches Telegram. Older images get a thumbnail on first view. Videos use a frame drawn through `<video>` + canvas; no ffmpeg.
+
+## 28. Video streaming through the service worker
+
+`public/stream-sw.js` (imported into the generated worker) answers Range requests for `/_stream/<fileId>`. It asks the page, which holds the keys, for the byte range over a MessageChannel; the page fetches and decrypts only the needed 1 MiB chunks and replies. Videos start immediately and seek. Without a controlling worker the player falls back to a full download. MP4 files need their index (moov) near the start or end to seek well.
+
+## 29. Viewers
+
+Custom image viewer (pinch, wheel, double-tap zoom, pan) and video player (seek bar, ±10 s, speed, volume, fullscreen, keyboard), with a top-bar Download button and a ⋮ menu (Download, Rename, Move, Trash) on desktop and phone.

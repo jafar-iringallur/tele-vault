@@ -1,29 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Icon } from '../../components/icons';
 import { askConfirm } from '../../components/dialogs';
+import { Icon } from '../../components/icons';
+import { Sheet, SheetItem } from '../../components/Sheet';
 import { trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { prefetch } from '../../lib/preview';
 import { downloadToDevice } from '../../lib/transfers';
-import { PreviewContent } from './Preview';
+import { MediaStage } from './MediaStage';
 
-/** Full-screen phone viewer: finger-following swipe between files, swipe down to close, tap for chrome. */
+/**
+ * Full-screen phone viewer. Pinch or double-tap to zoom and drag to pan; at normal size a
+ * horizontal swipe changes file and a swipe down closes. Tap toggles the bars; ⋮ opens actions.
+ */
 export function MobileViewer({
   files,
   id,
   onChange,
   onClose,
+  onRename,
+  onMove,
 }: {
   files: DFile[];
   id: string;
   onChange: (id: string) => void;
   onClose: () => void;
+  onRename: (file: DFile) => void;
+  onMove: (file: DFile) => void;
 }) {
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
   const [dir, setDir] = useState<'next' | 'prev'>('next');
   const [chrome, setChrome] = useState(true);
+  const [actions, setActions] = useState(false);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const zoomed = useRef(false);
   const start = useRef<{ x: number; y: number; axis: 'x' | 'y' | null } | null>(null);
 
   const go = useCallback(
@@ -31,6 +41,7 @@ export function MobileViewer({
       const next = files[index + delta];
       if (!next) return;
       setDir(delta > 0 ? 'next' : 'prev');
+      zoomed.current = false;
       onChange(next.id);
     },
     [files, index, onChange],
@@ -69,17 +80,18 @@ export function MobileViewer({
 
   const dragged = drag && (Math.abs(drag.x) > 6 || Math.abs(drag.y) > 6);
   const fade = drag ? Math.max(0.4, 1 - Math.max(0, drag.y) / 400) : 1;
+  const showBars = chrome && !dragged;
 
   return (
     <div
-      className="fade-in fixed inset-0 z-50 flex flex-col bg-black text-white"
+      className="fade-in fixed inset-0 z-[45] flex flex-col bg-black text-white"
       style={{ backgroundColor: `rgb(0 0 0 / ${fade})` }}
       role="dialog"
       aria-modal="true"
       aria-label={`Viewing ${file.name}`}
     >
       <div
-        className={`safe-top absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 to-transparent transition-opacity ${chrome && !dragged ? '' : 'pointer-events-none opacity-0'}`}
+        className={`safe-top absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 to-transparent transition-opacity ${showBars ? '' : 'pointer-events-none opacity-0'}`}
       >
         <div className="flex h-14 items-center gap-1 px-2">
           <button className="icon-btn !text-white" aria-label="Close" onClick={onClose}>
@@ -91,18 +103,37 @@ export function MobileViewer({
               {index + 1} of {files.length}
             </div>
           </div>
+          <button
+            className="icon-btn !text-white"
+            aria-label="Download"
+            onClick={() => void downloadToDevice(file)}
+          >
+            <Icon name="download" />
+          </button>
+          <button
+            className="icon-btn !text-white"
+            aria-label="More actions"
+            onClick={() => setActions(true)}
+          >
+            <Icon name="more" />
+          </button>
         </div>
       </div>
 
       <div
-        className="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center overflow-hidden"
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
         onTouchStart={(e) => {
           const t = e.touches[0]!;
-          start.current = { x: t.clientX, y: t.clientY, axis: null };
+          const blocked =
+            e.touches.length > 1 ||
+            zoomed.current ||
+            (e.target as HTMLElement).closest('[data-no-swipe]');
+          start.current = blocked ? null : { x: t.clientX, y: t.clientY, axis: null };
+          if (e.touches.length > 1) setDrag(null);
         }}
         onTouchMove={(e) => {
           const s = start.current;
-          if (!s) return;
+          if (!s || e.touches.length > 1 || zoomed.current) return;
           const t = e.touches[0]!;
           const dx = t.clientX - s.x;
           const dy = t.clientY - s.y;
@@ -123,7 +154,7 @@ export function MobileViewer({
       >
         <div
           key={file.id}
-          className={`${drag ? '' : dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center px-1`}
+          className={`${drag ? '' : dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center`}
           style={{
             transform: drag
               ? `translate(${drag.x}px, ${drag.y}px) scale(${drag.y ? fade * 0.15 + 0.85 : 1})`
@@ -131,29 +162,55 @@ export function MobileViewer({
             transition: drag ? 'none' : 'transform 0.2s',
           }}
         >
-          <PreviewContent file={file} zoom={1} onZoomToggle={() => setChrome((c) => !c)} />
+          <MediaStage
+            file={file}
+            mobile
+            onScale={(s) => {
+              zoomed.current = s > 1.02;
+              if (zoomed.current) setChrome(false);
+            }}
+            onTap={() => setChrome((c) => !c)}
+          />
         </div>
       </div>
 
-      <div
-        className={`safe-bottom absolute inset-x-0 bottom-0 z-10 flex bg-gradient-to-t from-black/80 to-transparent pt-6 transition-opacity ${chrome && !dragged ? '' : 'pointer-events-none opacity-0'}`}
-      >
-        {(
-          [
-            ['download', 'Download', () => void downloadToDevice(file)],
-            ['trash', 'Delete', () => void remove()],
-          ] as const
-        ).map(([icon, label, fn]) => (
-          <button
-            key={label}
-            onClick={fn}
-            className="flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium"
-          >
-            <Icon name={icon} size={24} />
-            {label}
-          </button>
-        ))}
-      </div>
+      {actions && (
+        <Sheet title={file.name} onClose={() => setActions(false)}>
+          <SheetItem
+            icon="download"
+            label="Download"
+            onClick={() => {
+              setActions(false);
+              void downloadToDevice(file);
+            }}
+          />
+          <SheetItem
+            icon="edit"
+            label="Rename"
+            onClick={() => {
+              setActions(false);
+              onRename(file);
+            }}
+          />
+          <SheetItem
+            icon="move"
+            label="Move to…"
+            onClick={() => {
+              setActions(false);
+              onMove(file);
+            }}
+          />
+          <SheetItem
+            icon="trash"
+            label="Move to trash"
+            danger
+            onClick={() => {
+              setActions(false);
+              void remove();
+            }}
+          />
+        </Sheet>
+      )}
     </div>
   );
 }

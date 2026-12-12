@@ -149,6 +149,10 @@ export const api = {
   patchFile: (id: string, patch: FilePatchDto) =>
     request<FileDto>('PATCH', `/v1/files/${id}`, patch),
   deleteFile: (id: string) => request('DELETE', `/v1/files/${id}`),
+  putThumb: (id: string, thumbEnc: string) =>
+    request<{ ok: true }>('PUT', `/v1/files/${id}/thumb`, { thumbEnc }),
+  getThumbs: (ids: string[]) =>
+    request<{ thumbs: Record<string, string> }>('POST', '/v1/thumbs/get', { ids }),
   batch: (ops: BatchOp[]) => request<{ ok: true }>('POST', '/v1/batch', { ops }),
   usage: () =>
     request<{

@@ -1,11 +1,14 @@
+import { THUMBS_PER_REQUEST } from '@televault/shared';
+import { api } from './api/client';
+import { cache } from './cache/db';
 import type { DFile } from './drive/store';
+import { imageThumb, openThumb, sealThumb } from './thumbs';
 import { ChunkReader, MemorySink, downloadFile } from './pipeline/download';
 import { onLock, requireKeys } from './session';
 import { getStorage } from './telegram/storage';
 
 const THUMB_MAX_BYTES = 15_000_000;
 export const PREVIEW_MAX_BYTES = 200_000_000;
-const THUMB_EDGE = 480;
 
 const DEFAULT_MIME: Record<string, string> = {
   image: 'image/jpeg',
@@ -109,45 +112,82 @@ export function prefetch(file: DFile) {
 }
 
 // ---- thumbnails -----------------------------------------------------------------------------
+// Order of preference for each tile: memory, the encrypted IndexedDB cache, the server (one batch
+// request for everything on screen) and, for old images that have none yet, generate one from the
+// original once and upload it so every device benefits.
 
-const thumbs = new Map<string, string | null>();
+const thumbs = new Map<string, string | null>(); // file id -> object URL, or null = none possible
 const subs = new Map<string, Set<(u: string | null) => void>>();
-let queue: DFile[] = [];
-let running = 0;
+const files = new Map<string, DFile>();
+let batch = new Set<string>();
+let batchTimer: ReturnType<typeof setTimeout> | undefined;
+let backfill: DFile[] = [];
+let backfilling = 0;
 const MAX_PARALLEL = 2;
 
-async function makeThumb(file: DFile): Promise<string | null> {
-  if (file.kind !== 'image' || file.sizePlain > THUMB_MAX_BYTES) return null;
+function settle(id: string, url: string | null) {
+  thumbs.set(id, url);
+  const set = subs.get(id);
+  subs.delete(id);
+  files.delete(id);
+  set?.forEach((cb) => cb(url));
+}
+
+async function show(id: string, sealed: string): Promise<void> {
   try {
-    const blob = await readBlob(file);
-    const bmp = await createImageBitmap(blob);
-    const scale = Math.min(1, THUMB_EDGE / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bmp.width * scale));
-    canvas.height = Math.max(1, Math.round(bmp.height * scale));
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const out = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
-    return out ? URL.createObjectURL(out) : null;
+    const blob = await openThumb(requireKeys().meta, sealed, id);
+    settle(id, URL.createObjectURL(blob));
   } catch {
-    return null; // unsupported format or a failed download: the icon is shown instead
+    settle(id, null);
   }
 }
 
-function pump() {
-  while (running < MAX_PARALLEL && queue.length > 0) {
-    const file = queue.shift()!;
-    running++;
-    void makeThumb(file)
-      .then((url) => {
-        thumbs.set(file.id, url);
-        subs.get(file.id)?.forEach((cb) => cb(url));
-        subs.delete(file.id);
-      })
-      .finally(() => {
-        running--;
-        pump();
-      });
+async function flush() {
+  const ids = [...batch].filter((id) => subs.has(id));
+  batch = new Set();
+  if (ids.length === 0) return;
+  try {
+    const cached = await cache.getThumbs(ids);
+    await Promise.all(Object.entries(cached).map(([id, d]) => show(id, d)));
+    let missing = ids.filter((id) => !(id in cached));
+    for (let i = 0; i < missing.length; i += THUMBS_PER_REQUEST) {
+      const chunk = missing.slice(i, i + THUMBS_PER_REQUEST);
+      const got = (await api.getThumbs(chunk)).thumbs;
+      await cache.putThumbs(got);
+      await Promise.all(Object.entries(got).map(([id, d]) => show(id, d)));
+    }
+    missing = missing.filter((id) => subs.has(id));
+    for (const id of missing) {
+      const f = files.get(id);
+      if (f && f.kind === 'image' && f.sizePlain <= THUMB_MAX_BYTES) backfill.push(f);
+      else settle(id, null);
+    }
+    pumpBackfill();
+  } catch {
+    for (const id of ids) if (subs.has(id)) settle(id, null);
+  }
+}
+
+function pumpBackfill() {
+  while (backfilling < MAX_PARALLEL && backfill.length > 0) {
+    const file = backfill.shift()!;
+    if (!subs.has(file.id)) continue; // scrolled away, try again next time it is shown
+    backfilling++;
+    void (async () => {
+      try {
+        const thumb = await imageThumb(await readBlob(file));
+        if (!thumb) return settle(file.id, null);
+        const sealed = await sealThumb(requireKeys().meta, thumb, file.id);
+        await cache.putThumbs({ [file.id]: sealed });
+        await show(file.id, sealed);
+        await api.putThumb(file.id, sealed).catch(() => undefined);
+      } catch {
+        settle(file.id, null); // unsupported format or a failed download: the icon is shown
+      }
+    })().finally(() => {
+      backfilling--;
+      pumpBackfill();
+    });
   }
 }
 
@@ -160,16 +200,19 @@ export function requestThumb(file: DFile, cb: (url: string | null) => void): () 
   if (!set) {
     set = new Set();
     subs.set(file.id, set);
-    queue.push(file);
-    pump();
+    files.set(file.id, file);
+    batch.add(file.id);
+    clearTimeout(batchTimer);
+    batchTimer = setTimeout(() => void flush(), 40);
   }
   set.add(cb);
   const mine = set;
   return () => {
     mine.delete(cb);
-    if (mine.size === 0) {
-      queue = queue.filter((f) => f.id !== file.id);
-      if (subs.get(file.id) === mine) subs.delete(file.id);
+    if (mine.size === 0 && subs.get(file.id) === mine) {
+      subs.delete(file.id);
+      files.delete(file.id);
+      batch.delete(file.id);
     }
   };
 }
@@ -182,5 +225,8 @@ onLock(() => {
     void e.promise.then((u) => URL.revokeObjectURL(u)).catch(() => undefined);
   }
   full.clear();
-  queue = [];
+  subs.clear();
+  files.clear();
+  batch = new Set();
+  backfill = [];
 });

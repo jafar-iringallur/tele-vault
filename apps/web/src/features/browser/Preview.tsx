@@ -1,48 +1,81 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { askConfirm } from '../../components/dialogs';
 import { FileIcon, Icon } from '../../components/icons';
+import type { ZoomHandle } from '../../components/media/ZoomableImage';
+import { Menu, type MenuItem } from '../../components/Menu';
+import { trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { formatBytes } from '../../lib/format';
-import { PREVIEW_MAX_BYTES, isPreviewable, openPreview, prefetch } from '../../lib/preview';
+import { prefetch } from '../../lib/preview';
 import { downloadToDevice } from '../../lib/transfers';
+import { MediaStage } from './MediaStage';
 
-/** Full-screen viewer with previous/next (keys, buttons, swipe), like Google Drive. */
+const btn = 'icon-btn !text-white hover:!bg-white/15';
+
+/** Full-screen desktop viewer: zoom and pan, video player, previous/next, and a ⋮ actions menu. */
 export function Preview({
   files,
   id,
   onChange,
   onClose,
+  onRename,
+  onMove,
 }: {
   files: DFile[];
   id: string;
   onChange: (id: string) => void;
   onClose: () => void;
+  onRename: (file: DFile) => void;
+  onMove: (file: DFile) => void;
 }) {
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
   const [dir, setDir] = useState<'next' | 'prev'>('next');
-  const [zoom, setZoom] = useState(1);
-  const touch = useRef<{ x: number; y: number } | null>(null);
+  const [scale, setScale] = useState(1);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const zoom = useRef<ZoomHandle>(null);
 
   const go = useCallback(
     (delta: number) => {
       const next = files[index + delta];
       if (!next) return;
       setDir(delta > 0 ? 'next' : 'prev');
-      setZoom(1);
+      setScale(1);
       onChange(next.id);
     },
     [files, index, onChange],
   );
 
+  const remove = useCallback(async () => {
+    if (!file) return;
+    const ok = await askConfirm({
+      title: 'Move to trash?',
+      message: `“${file.name}” will be moved to the trash.`,
+      confirm: 'Move to trash',
+      danger: true,
+    });
+    if (!ok) return;
+    const fallback = files[index + 1] ?? files[index - 1];
+    await trashFile(file.id);
+    if (fallback) onChange(fallback.id);
+    else onClose();
+  }, [file, files, index, onChange, onClose]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
+      else if (e.key === '+' || e.key === '=') zoom.current?.zoomIn();
+      else if (e.key === '-') zoom.current?.zoomOut();
+      else if (e.key === '0') zoom.current?.reset();
+      else if (e.key === 'Delete') void remove();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, onClose]);
+  }, [go, onClose, remove]);
 
   // Warm the neighbours so sliding feels instant.
   useEffect(() => {
@@ -62,20 +95,28 @@ export function Preview({
 
   if (!file) return null;
   const isImage = file.kind === 'image';
+  const items: MenuItem[] = [
+    { label: 'Download', icon: 'download', onClick: () => void downloadToDevice(file) },
+    { label: 'Rename', icon: 'edit', onClick: () => onRename(file) },
+    { label: 'Move to…', icon: 'move', onClick: () => onMove(file) },
+    {
+      label: 'Move to trash',
+      icon: 'trash',
+      danger: true,
+      dividerBefore: true,
+      onClick: () => void remove(),
+    },
+  ];
 
   return (
     <div
-      className="fade-in fixed inset-0 z-50 flex flex-col bg-black text-white"
+      className="fade-in fixed inset-0 z-[45] flex flex-col bg-black text-white"
       role="dialog"
       aria-modal="true"
       aria-label={`Preview of ${file.name}`}
     >
       <div className="flex h-16 flex-none items-center gap-2 px-2 sm:px-4">
-        <button
-          className="icon-btn !text-white hover:!bg-white/15"
-          aria-label="Close preview"
-          onClick={onClose}
-        >
+        <button className={btn} aria-label="Close preview" title="Close (Esc)" onClick={onClose}>
           <Icon name="back" />
         </button>
         <span className="hidden sm:block">
@@ -88,67 +129,68 @@ export function Preview({
           </div>
         </div>
         {isImage && (
-          <>
+          <div className="mr-1 flex items-center rounded-full bg-white/10 px-1">
             <button
-              className="icon-btn !text-white hover:!bg-white/15"
+              className={btn}
               aria-label="Zoom out"
-              onClick={() => setZoom((z) => Math.max(1, z - 0.5))}
-              disabled={zoom <= 1}
+              title="Zoom out (−)"
+              onClick={() => zoom.current?.zoomOut()}
+              disabled={scale <= 1}
             >
               <Icon name="zoomOut" />
             </button>
             <button
-              className="icon-btn !text-white hover:!bg-white/15"
+              className="min-w-12 px-1 text-center text-sm tabular-nums hover:text-white/80"
+              title="Fit to screen (0)"
+              onClick={() => zoom.current?.reset()}
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            <button
+              className={btn}
               aria-label="Zoom in"
-              onClick={() => setZoom((z) => Math.min(4, z + 0.5))}
+              title="Zoom in (+)"
+              onClick={() => zoom.current?.zoomIn()}
             >
               <Icon name="zoomIn" />
             </button>
-          </>
+          </div>
         )}
         <button
-          className="icon-btn !text-white hover:!bg-white/15"
+          className={btn}
           aria-label="Download"
           title="Download"
           onClick={() => void downloadToDevice(file)}
         >
           <Icon name="download" />
         </button>
+        <button
+          className={btn}
+          aria-label="More actions"
+          aria-haspopup="menu"
+          title="More actions"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right - 224, y: r.bottom + 4 });
+          }}
+        >
+          <Icon name="more" />
+        </button>
       </div>
 
-      <div
-        className="relative flex min-h-0 flex-1 items-center justify-center"
-        onClick={(e) => e.target === e.currentTarget && onClose()}
-        onTouchStart={(e) => {
-          const t = e.touches[0]!;
-          touch.current = { x: t.clientX, y: t.clientY };
-        }}
-        onTouchEnd={(e) => {
-          const s = touch.current;
-          const t = e.changedTouches[0]!;
-          touch.current = null;
-          if (!s || zoom > 1) return;
-          const dx = t.clientX - s.x;
-          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.5)
-            go(dx < 0 ? 1 : -1);
-        }}
-      >
+      <div className="relative min-h-0 flex-1">
         <div
           key={file.id}
-          className={`${dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center overflow-auto px-4 sm:px-20`}
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          className={`${dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center`}
         >
-          <PreviewContent
-            file={file}
-            zoom={zoom}
-            onZoomToggle={() => setZoom((z) => (z > 1 ? 1 : 2))}
-          />
+          <MediaStage ref={zoom} file={file} onScale={setScale} onTap={onClose} />
         </div>
 
         {index > 0 && (
           <button
-            className="absolute top-1/2 left-2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 sm:left-4"
+            className="absolute top-1/2 left-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
             aria-label="Previous file"
+            title="Previous (←)"
             onClick={() => go(-1)}
           >
             <Icon name="left" size={28} />
@@ -156,122 +198,17 @@ export function Preview({
         )}
         {index < files.length - 1 && (
           <button
-            className="absolute top-1/2 right-2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 sm:right-4"
+            className="absolute top-1/2 right-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
             aria-label="Next file"
+            title="Next (→)"
             onClick={() => go(1)}
           >
             <Icon name="right" size={28} />
           </button>
         )}
       </div>
+
+      {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
     </div>
   );
-}
-
-export function PreviewContent({
-  file,
-  zoom,
-  onZoomToggle,
-}: {
-  file: DFile;
-  zoom: number;
-  onZoomToggle: () => void;
-}) {
-  const [url, setUrl] = useState<string | null>(file.demoUrl ?? null);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState(0);
-  const [text, setText] = useState<string | null>(null);
-  const tooBig = file.sizePlain > PREVIEW_MAX_BYTES;
-  const can = isPreviewable(file) && !tooBig;
-  const demo = Boolean(file.demoUrl);
-
-  useEffect(() => {
-    if (!can || demo) return;
-    let alive = true;
-    const { promise, release } = openPreview(file, (d) => alive && setDone(d));
-    promise
-      .then((u) => alive && setUrl(u))
-      .catch((e: unknown) => {
-        if (alive) setError(e instanceof Error ? e.message : 'Could not load this file.');
-      });
-    return () => {
-      alive = false;
-      release();
-    };
-  }, [file, can, demo]);
-
-  useEffect(() => {
-    if (!url || file.kind !== 'text') return;
-    let alive = true;
-    void fetch(url)
-      .then((r) => r.text())
-      .then((t) => alive && setText(t.slice(0, 500_000)));
-    return () => {
-      alive = false;
-    };
-  }, [url, file.kind]);
-
-  if (!can) {
-    return (
-      <div className="flex flex-col items-center gap-4 text-center">
-        <FileIcon kind={file.kind} size={96} />
-        <div className="text-lg">
-          {tooBig ? 'This file is too large to preview' : 'No preview available'}
-        </div>
-        <button className="btn btn-primary" onClick={() => void downloadToDevice(file)}>
-          <Icon name="download" size={20} /> Download
-        </button>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="flex flex-col items-center gap-3 text-center">
-        <div className="text-lg">Could not load the preview</div>
-        <div className="text-sm text-white/60">{error}</div>
-      </div>
-    );
-  }
-  if (!url) {
-    const pct = file.sizePlain ? Math.min(99, Math.round((done / file.sizePlain) * 100)) : 0;
-    return (
-      <div className="flex flex-col items-center gap-3" role="status">
-        <div className="spinner" />
-        <div className="text-sm text-white/70">Decrypting… {pct}%</div>
-      </div>
-    );
-  }
-  switch (file.kind) {
-    case 'image':
-      return (
-        <img
-          src={url}
-          alt={file.name}
-          draggable={false}
-          onDoubleClick={onZoomToggle}
-          style={{ transform: `scale(${zoom})`, cursor: zoom > 1 ? 'zoom-out' : 'zoom-in' }}
-          className="max-h-full max-w-full object-contain transition-transform duration-200 select-none"
-          onClick={onZoomToggle}
-        />
-      );
-    case 'video':
-      return <video src={url} controls autoPlay className="max-h-full max-w-full rounded" />;
-    case 'audio':
-      return (
-        <div className="flex flex-col items-center gap-6">
-          <FileIcon kind="audio" size={96} />
-          <audio src={url} controls autoPlay />
-        </div>
-      );
-    case 'pdf':
-      return (
-        <iframe src={url} title={file.name} className="h-full w-full max-w-5xl rounded bg-white" />
-      );
-    default:
-      return (
-        <pre className="max-h-full w-full max-w-4xl overflow-auto rounded bg-white p-6 text-sm whitespace-pre-wrap text-ink">
-          {text ?? 'Loading…'}
-        </pre>
-      );
-  }
 }

@@ -206,6 +206,8 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
           id={v.previewFile.id}
           onChange={(id) => v.setPreview(id, true)}
           onClose={v.closePreview}
+          onRename={(f) => void v.rename({ kind: 'file', item: f })}
+          onMove={(f) => v.setMoving([{ kind: 'file', item: f }])}
         />
       )}
     </div>

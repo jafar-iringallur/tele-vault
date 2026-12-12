@@ -68,6 +68,35 @@ export class ChunkReader {
   }
 }
 
+/**
+ * Plaintext bytes [start, end) of a file, fetching and decrypting only the chunks that cover them.
+ * This is what lets a video start playing, and seek, without downloading the whole file.
+ */
+export async function readPlainRange(
+  reader: ChunkReader,
+  start: number,
+  end: number,
+): Promise<Uint8Array> {
+  const total = reader.plainSize;
+  const from = Math.max(0, Math.min(start, total));
+  const to = Math.max(from, Math.min(end, total));
+  const out = new Uint8Array(to - from);
+  if (out.length === 0) return out;
+  const first = Math.floor(from / CHUNK_SIZE);
+  const last = Math.floor((to - 1) / CHUNK_SIZE);
+  const chunks = await Promise.all(
+    Array.from({ length: last - first + 1 }, (_, i) => reader.readChunk(first + i)),
+  );
+  let at = 0;
+  chunks.forEach((c, i) => {
+    const base = (first + i) * CHUNK_SIZE;
+    const slice = c.subarray(Math.max(0, from - base), Math.min(c.length, to - base));
+    out.set(slice, at);
+    at += slice.length;
+  });
+  return out;
+}
+
 export interface DownloadSink {
   write(chunk: Uint8Array): Promise<void>;
   close(): Promise<void>;

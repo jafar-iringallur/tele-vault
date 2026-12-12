@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import { BATCH_MAX_OPS, SYNC_PAGE_SIZE } from './constants';
+import { BATCH_MAX_OPS, MAX_THUMB_BYTES, SYNC_PAGE_SIZE, THUMBS_PER_REQUEST } from './constants';
 
 /** Every body is validated with these. `.strict()` rejects unknown fields. */
 
 const b64u = z.string().regex(/^[A-Za-z0-9_-]*$/);
 const id = z.string().uuid();
 const encField = b64u.min(1).max(4096);
+/** base64url length of MAX_THUMB_BYTES. */
+const THUMB_B64_MAX = Math.ceil((MAX_THUMB_BYTES * 4) / 3) + 4;
 
 export const kdfParamsSchema = z
   .object({
@@ -83,8 +85,16 @@ export const fileCreateSchema = z
     dedupMac: b64u.nullable().optional(),
     tgParts: z.array(tgPartSchema).min(1),
     hasThumb: z.boolean().default(false),
+    /** Encrypted thumbnail (base64url), stored in the thumbs table with the file row. */
+    thumbEnc: b64u.max(THUMB_B64_MAX).optional(),
     sortTime: z.number().int(),
   })
+  .strict();
+
+export const thumbPutSchema = z.object({ thumbEnc: b64u.min(1).max(THUMB_B64_MAX) }).strict();
+
+export const thumbsGetSchema = z
+  .object({ ids: z.array(id).min(1).max(THUMBS_PER_REQUEST) })
   .strict();
 
 export const filePatchSchema = z

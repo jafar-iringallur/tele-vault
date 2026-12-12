@@ -12,7 +12,8 @@ import {
 } from '@televault/shared';
 import { describe, expect, it } from 'vitest';
 import { ByteSource, pool, reslice } from './bytes';
-import { ChunkReader, MemorySink, downloadFile } from './download';
+import { ChunkReader, MemorySink, downloadFile, readPlainRange } from './download';
+import { openThumb, sealThumb } from '../thumbs';
 import type { TelegramStorage } from './types';
 import { kindForMime, uploadFile, type UploadDeps } from './upload';
 
@@ -106,6 +107,42 @@ async function roundTrip(size: number) {
   const got = new Uint8Array(await sink.blob().arrayBuffer());
   return { data, got, row, storage, keys };
 }
+
+describe('range reads (video streaming)', () => {
+  it('returns exactly the requested bytes across chunk and part boundaries, reading little', async () => {
+    const { data, row, storage, keys } = await roundTrip(5 * MiB + 3);
+    storage.reads = 0;
+    const reader = await ChunkReader.open(storage, keys.mk, row as never);
+    const cases: [number, number][] = [
+      [0, 10],
+      [MiB - 5, MiB + 5], // straddles two chunks
+      [2 * MiB - 1, 4 * MiB + 1], // straddles a part boundary
+      [5 * MiB, 5 * MiB + 3], // the short last chunk
+      [5 * MiB + 3, 5 * MiB + 99], // past the end: empty
+      [100, 100],
+    ];
+    for (const [a, b] of cases) {
+      const got = await readPlainRange(reader, a, b);
+      expect(same(got, data.subarray(a, Math.min(b, data.length)))).toBe(true);
+    }
+    const before = storage.reads;
+    await readPlainRange(reader, 10, 20);
+    expect(storage.reads - before).toBeLessThanOrEqual(2); // one chunk, not the whole file
+  });
+});
+
+describe('thumbnail encryption', () => {
+  it('round-trips, binds to the file id, and hides the image bytes', async () => {
+    const { keys } = await setup();
+    const png = new Uint8Array([0x52, 0x49, 0x46, 0x46, ...content(300)]);
+    const sealed = await sealThumb(keys.meta, new Blob([png as BlobPart]), 'file-a');
+    const blob = await openThumb(keys.meta, sealed, 'file-a');
+    expect(blob.type).toBe('image/webp');
+    expect(same(new Uint8Array(await blob.arrayBuffer()), png)).toBe(true);
+    await expect(openThumb(keys.meta, sealed, 'file-b')).rejects.toThrow();
+    expect(contains(fromB64u(sealed), png)).toBe(false);
+  });
+});
 
 describe('upload -> download pipeline (fake Telegram)', () => {
   it.each([0, 1, MiB, 3 * MiB + 17])('round-trips %i bytes exactly', async (size) => {

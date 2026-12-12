@@ -17,3 +17,6 @@
 
 /sw.js
   Cache-Control: no-cache
+
+/stream-sw.js
+  Cache-Control: no-cache

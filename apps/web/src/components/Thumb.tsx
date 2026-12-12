@@ -3,14 +3,14 @@ import type { DFile } from '../lib/drive/store';
 import { requestThumb } from '../lib/preview';
 import { FileIcon } from './icons';
 
-/** Decrypted thumbnail for an image, loaded only when scrolled into view. */
+/** Decrypted thumbnail for an image or video, loaded only when scrolled into view. */
 export function Thumb({ file }: { file: DFile }) {
   const box = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState<string | null>(file.demoUrl ?? null);
   const [state, setState] = useState<'idle' | 'loading' | 'done'>(file.demoUrl ? 'done' : 'idle');
 
   useEffect(() => {
-    if (file.demoUrl || file.kind !== 'image' || !box.current) return;
+    if (file.demoUrl || (file.kind !== 'image' && file.kind !== 'video') || !box.current) return;
     let cancel: (() => void) | undefined;
     const io = new IntersectionObserver(
       ([e]) => {

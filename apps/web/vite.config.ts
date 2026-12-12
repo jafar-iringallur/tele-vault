@@ -12,9 +12,12 @@ export default defineConfig({
       // App shell only. Never cache decrypted user data.
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2,png}'],
+        globIgnores: ['stream-sw.js'],
         navigateFallback: '/index.html',
         // The API lives on the same origin: never answer it with the app shell.
-        navigateFallbackDenylist: [/^\/v1\//, /^\/health$/],
+        navigateFallbackDenylist: [/^\/v1\//, /^\/health$/, /^\/_stream\//],
+        // Streams video and audio to the player while it downloads (see lib/stream.ts).
+        importScripts: ['stream-sw.js'],
       },
       manifest: {
         name: 'TeleVault',

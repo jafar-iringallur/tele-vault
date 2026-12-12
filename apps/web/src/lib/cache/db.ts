@@ -11,17 +11,24 @@ interface VaultDb extends DBSchema {
   files: { key: string; value: FileDto };
   /** File rows whose Telegram upload finished but whose POST /v1/files has not succeeded yet. */
   pending: { key: string; value: Record<string, unknown> };
+  /** Encrypted thumbnails (as stored on the server); decrypted only when shown. */
+  thumbs: { key: string; value: { id: string; data: string; at: number } };
 }
+
+const THUMB_CACHE_MAX = 4000;
 
 let dbp: Promise<IDBPDatabase<VaultDb>> | null = null;
 
 function db() {
-  dbp ??= openDB<VaultDb>('televault', 1, {
-    upgrade(d) {
-      d.createObjectStore('kv');
-      d.createObjectStore('folders', { keyPath: 'id' });
-      d.createObjectStore('files', { keyPath: 'id' });
-      d.createObjectStore('pending', { keyPath: 'id' });
+  dbp ??= openDB<VaultDb>('televault', 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        d.createObjectStore('kv');
+        d.createObjectStore('folders', { keyPath: 'id' });
+        d.createObjectStore('files', { keyPath: 'id' });
+        d.createObjectStore('pending', { keyPath: 'id' });
+      }
+      if (oldVersion < 2) d.createObjectStore('thumbs', { keyPath: 'id' });
     },
   });
   return dbp;
@@ -58,10 +65,38 @@ export const cache = {
   async removePending(id: string): Promise<void> {
     await (await db()).delete('pending', id);
   },
+  async getThumbs(ids: string[]): Promise<Record<string, string>> {
+    const d = await db();
+    const out: Record<string, string> = {};
+    await Promise.all(
+      ids.map(async (id) => {
+        const r = await d.get('thumbs', id);
+        if (r) out[id] = r.data;
+      }),
+    );
+    return out;
+  },
+  async putThumbs(items: Record<string, string>): Promise<void> {
+    const d = await db();
+    const tx = d.transaction('thumbs', 'readwrite');
+    const at = Date.now();
+    for (const [id, data] of Object.entries(items)) void tx.store.put({ id, data, at });
+    await tx.done;
+    // Keep the cache bounded (about 100 MB): drop the oldest beyond a few thousand thumbnails.
+    const count = await d.count('thumbs');
+    if (count > THUMB_CACHE_MAX) {
+      const all = await d.getAll('thumbs');
+      all.sort((a, b) => a.at - b.at);
+      const t2 = d.transaction('thumbs', 'readwrite');
+      for (const r of all.slice(0, count - THUMB_CACHE_MAX)) void t2.store.delete(r.id);
+      await t2.done;
+    }
+  },
   /** Wipe the mirror (log out of the vault on this device). */
   async clearMirror(): Promise<void> {
     const d = await db();
-    const tx = d.transaction(['folders', 'files', 'kv'], 'readwrite');
+    const tx = d.transaction(['folders', 'files', 'kv', 'thumbs'], 'readwrite');
+    void tx.objectStore('thumbs').clear();
     void tx.objectStore('folders').clear();
     void tx.objectStore('files').clear();
     void tx.objectStore('kv').delete('rev');

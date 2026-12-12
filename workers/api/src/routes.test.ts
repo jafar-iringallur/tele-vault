@@ -240,6 +240,31 @@ describe('folders and files', () => {
     expect((await call('POST', '/v1/files', fileBody({ dedupMac: f.dedupMac }))).status).toBe(201);
   });
 
+  it('stores thumbnails with the file, back-fills them, returns them in batches and deletes them', async () => {
+    const a = fileBody({ thumbEnc: b64(randomBytes(500)) });
+    const b = fileBody({ dedupMac: b64(randomBytes(32)) });
+    expect((await call('POST', '/v1/files', a)).status).toBe(201);
+    expect((await call('POST', '/v1/files', b)).status).toBe(201);
+    let got = await call('POST', '/v1/thumbs/get', { ids: [a.id, b.id as string] });
+    expect(got.status).toBe(200);
+    expect(Object.keys(got.json.thumbs)).toEqual([a.id]);
+    expect(
+      (await call('PUT', `/v1/files/${b.id}/thumb`, { thumbEnc: b64(randomBytes(300)) })).status,
+    ).toBe(200);
+    got = await call('POST', '/v1/thumbs/get', { ids: [a.id, b.id as string] });
+    expect(Object.keys(got.json.thumbs).sort()).toEqual([a.id, b.id as string].sort());
+    expect(
+      (await call('PUT', `/v1/files/${crypto.randomUUID()}/thumb`, { thumbEnc: 'AAAA' })).status,
+    ).toBe(404);
+    expect((await call('POST', '/v1/thumbs/get', { ids: [] })).status).toBe(400);
+    expect(
+      (await call('PUT', `/v1/files/${a.id}/thumb`, { thumbEnc: 'x'.repeat(200_000) })).status,
+    ).toBe(400);
+    expect((await call('DELETE', `/v1/files/${a.id}`)).status).toBe(200);
+    got = await call('POST', '/v1/thumbs/get', { ids: [a.id] });
+    expect(got.json.thumbs).toEqual({});
+  });
+
   it('validates bodies strictly', async () => {
     expect((await call('POST', '/v1/files', fileBody({ kind: 'weird' }))).status).toBe(400);
     expect((await call('POST', '/v1/files', fileBody({ extra: 1 }))).status).toBe(400);

@@ -7,6 +7,9 @@ import {
   folderPatchSchema,
   fromB64u,
   syncQuerySchema,
+  thumbPutSchema,
+  thumbsGetSchema,
+  toB64u,
   type BatchBody,
 } from '@televault/shared';
 import { Hono } from 'hono';
@@ -14,6 +17,7 @@ import type { z } from 'zod';
 import {
   BUMP_REV,
   REV_SQL,
+  blobBytes,
   fileJson,
   folderJson,
   jsonBody,
@@ -211,17 +215,55 @@ drive.post('/files', async (c) => {
           toBlob(fromB64u(b.fkWrapped)),
           b.dedupMac ? toBlob(fromB64u(b.dedupMac)) : null,
           JSON.stringify(b.tgParts),
-          b.hasThumb ? 1 : 0,
+          b.hasThumb || b.thumbEnc ? 1 : 0,
           b.sortTime,
           now,
           now,
         ),
+      ...(b.thumbEnc
+        ? [
+            db
+              .prepare(
+                `INSERT OR REPLACE INTO thumbs (file_id, data_enc, rev) VALUES (?, ?, ${REV_SQL})`,
+              )
+              .bind(b.id, toBlob(fromB64u(b.thumbEnc))),
+          ]
+        : []),
     ]);
   } catch (e) {
     if (isUnique(e)) throw new ApiError(409, 'duplicate', 'A file with the same content exists.');
     throw e;
   }
   return c.json(fileJson((await getFile(db, b.id))!), 201);
+});
+
+/** Adds or replaces the encrypted thumbnail of an existing file (used to back-fill old uploads). */
+drive.put('/files/:id/thumb', async (c) => {
+  const id = c.req.param('id');
+  const { thumbEnc } = parse(thumbPutSchema, await jsonBody(c.req.raw));
+  const db = c.env.DB;
+  if (!(await getFile(db, id))) throw new ApiError(404, 'not_found', 'File not found.');
+  await db.batch([
+    db
+      .prepare(`INSERT OR REPLACE INTO thumbs (file_id, data_enc, rev) VALUES (?, ?, ${REV_SQL})`)
+      .bind(id, toBlob(fromB64u(thumbEnc))),
+    db.prepare('UPDATE files SET has_thumb = 1 WHERE id = ?').bind(id),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Batch lookup: returns the encrypted thumbnails that exist, keyed by file id. */
+drive.post('/thumbs/get', async (c) => {
+  const { ids } = parse(thumbsGetSchema, await jsonBody(c.req.raw));
+  const marks = ids.map(() => '?').join(',');
+  const rows = await c.env.DB.prepare(
+    `SELECT file_id, data_enc FROM thumbs WHERE file_id IN (${marks})`,
+  )
+    .bind(...ids)
+    .all<{ file_id: string; data_enc: unknown }>();
+  const thumbs: Record<string, string> = {};
+  for (const r of rows.results) thumbs[r.file_id] = toB64u(blobBytes(r.data_enc));
+  return c.json({ thumbs });
 });
 
 drive.patch('/files/:id', async (c) => {

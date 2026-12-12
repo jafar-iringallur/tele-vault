@@ -89,8 +89,15 @@ export function FileTile({
       onContextMenu={p.onContext}
       {...h}
     >
-      {file.kind === 'image' ? (
-        <Thumb file={file} />
+      {file.kind === 'image' || file.kind === 'video' ? (
+        <div className="relative h-full w-full">
+          <Thumb file={file} />
+          {file.kind === 'video' && (
+            <span className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-black/55 text-white">
+              <Icon name="play" size={16} />
+            </span>
+          )}
+        </div>
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
           <FileIcon kind={file.kind} size={36} />
