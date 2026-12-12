@@ -2,6 +2,7 @@ import { THUMBS_PER_REQUEST } from '@televault/shared';
 import { api } from './api/client';
 import { cache } from './cache/db';
 import type { DFile } from './drive/store';
+import { displayable } from './heic';
 import { imageThumb, openThumb, sealThumb } from './thumbs';
 import { ChunkReader, MemorySink, downloadFile } from './pipeline/download';
 import { onLock, requireKeys } from './session';
@@ -35,7 +36,8 @@ async function readBlob(
     signal,
     onProgress: (done) => onProgress?.(done),
   });
-  return sink.blob(mimeOf(file));
+  const blob = sink.blob(mimeOf(file));
+  return file.kind === 'image' ? displayable(blob, mimeOf(file), file.name) : blob;
 }
 
 // ---- full-size previews ---------------------------------------------------------------------
@@ -175,7 +177,7 @@ function pumpBackfill() {
     backfilling++;
     void (async () => {
       try {
-        const thumb = await imageThumb(await readBlob(file));
+        const thumb = await imageThumb(await readBlob(file), file.name);
         if (!thumb) return settle(file.id, null);
         const sealed = await sealThumb(requireKeys().meta, thumb, file.id);
         await cache.putThumbs({ [file.id]: sealed });

@@ -59,3 +59,8 @@ A link is `/s/<id>#<key>`. The key (after `#`) never reaches the server; it open
 - **Limits:** revoking cannot recall a file someone already saved; a link without a password works for anyone holding the full URL.
 
 **Selections.** A link can also cover a hand-picked selection of files and folders (kind `selection`, no single target). Selected folders expand into their files and keep their folder names; loose files sit at the top. It is always a snapshot (no "live"), has a title the owner can set, and cannot be edited afterwards: make a new link instead. Migration `0005_share_selection.sql` rebuilds the `shares` table to allow the new kind.
+
+## 31. HEIC previews and screen wake lock
+
+- **HEIC:** most browsers cannot decode iPhone HEIC photos. A WASM decoder (`libheif-js`, about 2 MB) is loaded on first need and converts to JPEG in the browser, for thumbnails (on upload, and for old files through the existing backfill), the viewer, and share pages. Downloads still give the original HEIC. The chunk is excluded from the service worker precache and cached when first used.
+- **Uploads with the screen off:** a page is frozen when the screen sleeps, and the web has no reliable background upload that keeps keys in the page (Background Fetch is Android-only and would put keys in the service worker). So the app holds a Screen Wake Lock while transfers are queued or running (re-taken when the tab becomes visible again) and tells the user to keep TeleVault open. Unfinished uploads still resume on return. True background upload would need a native app.

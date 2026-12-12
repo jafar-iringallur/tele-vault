@@ -58,6 +58,11 @@ export function TransfersPanel() {
           s…
         </p>
       )}
+      {active > 0 && (
+        <p className="px-4 pb-2 text-xs text-sub">
+          Keep TeleVault open until this finishes. The screen stays on meanwhile.
+        </p>
+      )}
       {open && (
         <ul className="max-h-72 overflow-auto">
           {items.map((t) => (

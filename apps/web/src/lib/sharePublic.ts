@@ -1,3 +1,4 @@
+import { displayable } from './heic';
 import {
   fromB64u,
   importFileKey,
@@ -181,7 +182,8 @@ export async function readItemBlob(
     signal,
     onProgress: (d) => onProgress?.(d),
   });
-  return sink.blob(mimeOf(i));
+  const blob = sink.blob(mimeOf(i));
+  return i.kind === 'image' ? displayable(blob, mimeOf(i), i.name) : blob;
 }
 const chunkCountOf = (b: SharedBundle, i: SharePayloadItem) => b.files.get(i.id)!.chunkCount;
 

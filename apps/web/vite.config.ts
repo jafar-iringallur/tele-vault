@@ -12,7 +12,15 @@ export default defineConfig({
       // App shell only. Never cache decrypted user data.
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2,png}'],
-        globIgnores: ['stream-sw.js'],
+        // The HEIC decoder is 2 MB and rarely needed: cached the first time it is used instead.
+        globIgnores: ['stream-sw.js', '**/wasm-bundle-*.js'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/wasm-bundle-.*\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'heic-decoder', expiration: { maxEntries: 2 } },
+          },
+        ],
         navigateFallback: '/index.html',
         // The API lives on the same origin: never answer it with the app shell.
         navigateFallbackDenylist: [/^\/v1\//, /^\/health$/, /^\/_stream\//],

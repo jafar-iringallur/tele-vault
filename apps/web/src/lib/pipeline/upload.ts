@@ -21,7 +21,7 @@ import type { StoredPart, TelegramStorage } from './types';
 export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
 
 export function kindForMime(mime: string, name = ''): FileKind {
-  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('image/') || /\.(heic|heif)$/i.test(name)) return 'image';
   if (mime.startsWith('video/')) return 'video';
   if (mime.startsWith('audio/')) return 'audio';
   if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';

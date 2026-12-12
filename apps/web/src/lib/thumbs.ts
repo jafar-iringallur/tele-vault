@@ -1,3 +1,4 @@
+import { heicToJpeg, isHeic } from './heic';
 import { MAX_THUMB_BYTES, decryptBlob, encryptBlob, fromB64u, toB64u } from '@televault/shared';
 
 /** Longest edge of a grid thumbnail. Small enough to fit the 64 KB budget, sharp on 3x phones. */
@@ -23,9 +24,16 @@ async function encodeCanvas(src: Drawable, w: number, h: number): Promise<Blob |
 }
 
 /** Downscaled thumbnail of an image file, or null when the browser cannot decode it. */
-export async function imageThumb(blob: Blob): Promise<Blob | null> {
+export async function imageThumb(blob: Blob, name = ''): Promise<Blob | null> {
   try {
-    const bmp = await createImageBitmap(blob);
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(blob);
+    } catch (e) {
+      // HEIC (iPhone photos) is not decodable in most browsers: convert it first.
+      if (!isHeic(blob.type, name)) throw e;
+      bmp = await createImageBitmap(await heicToJpeg(blob, 0.85));
+    }
     try {
       return await encodeCanvas(bmp, bmp.width, bmp.height);
     } finally {
@@ -69,7 +77,11 @@ export async function videoThumb(file: Blob): Promise<Blob | null> {
 
 /** Thumbnail for a file just being uploaded (image or video), or null. */
 export const makeThumb = (file: File, kind: string): Promise<Blob | null> =>
-  kind === 'image' ? imageThumb(file) : kind === 'video' ? videoThumb(file) : Promise.resolve(null);
+  kind === 'image'
+    ? imageThumb(file, file.name)
+    : kind === 'video'
+      ? videoThumb(file)
+      : Promise.resolve(null);
 
 // ---- encryption: the thumbnail is bound to its file id, like every other field --------------
 

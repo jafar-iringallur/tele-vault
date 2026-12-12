@@ -1,3 +1,4 @@
+import { setKeepAwake } from './wakeLock';
 import { create } from 'zustand';
 import { askConfirm } from '../components/dialogs';
 import { ApiHttpError, api } from './api/client';
@@ -199,3 +200,8 @@ export async function downloadToDevice(
     controllers.delete(id);
   }
 }
+
+// Keep the screen on while anything is queued or running, so the phone does not freeze it.
+useTransfers.subscribe((st) =>
+  setKeepAwake(st.items.some((t) => t.status === 'queued' || t.status === 'running')),
+);
