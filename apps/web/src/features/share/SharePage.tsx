@@ -1,9 +1,10 @@
 import type { SharePayloadItem } from '@televault/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { FileIcon, Icon, Logo } from '../../components/icons';
 import { ApiHttpError } from '../../lib/api/client';
 import { formatBytes } from '../../lib/format';
+import { imageThumb } from '../../lib/thumbs';
 import { describeExpiry } from '../../lib/share';
 import {
   asDFile,
@@ -183,9 +184,126 @@ function Viewer({
   );
 }
 
+// Thumbnails are made in the recipient's browser from the (small enough) image itself, a few at
+// a time, because the link carries no thumbnails.
+const THUMB_MAX_BYTES = 15 * 1024 * 1024;
+let thumbActive = 0;
+const thumbQueue: Array<() => void> = [];
+const thumbCache = new Map<string, string>();
+function withThumbSlot<T>(job: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      thumbActive++;
+      job()
+        .then(resolve, reject)
+        .finally(() => {
+          thumbActive--;
+          thumbQueue.shift()?.();
+        });
+    };
+    if (thumbActive < 3) run();
+    else thumbQueue.push(run);
+  });
+}
+
+function SharedTile({
+  bundle,
+  item,
+  selected,
+  selecting,
+  onOpen,
+  onToggle,
+}: {
+  bundle: SharedBundle;
+  item: SharePayloadItem;
+  selected: boolean;
+  selecting: boolean;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState<string | null>(thumbCache.get(item.id) ?? null);
+
+  useEffect(() => {
+    if (url || item.kind !== 'image' || item.size > THUMB_MAX_BYTES || !box.current) return;
+    let dead = false;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting) return;
+        io.disconnect();
+        void withThumbSlot(async () => {
+          if (dead) return;
+          const full = await readItemBlob(bundle, item, () => undefined, undefined);
+          const small = await imageThumb(full);
+          if (!small || dead) return;
+          const u = URL.createObjectURL(small);
+          thumbCache.set(item.id, u);
+          setUrl(u);
+        }).catch(() => undefined);
+      },
+      { rootMargin: '300px' },
+    );
+    io.observe(box.current);
+    return () => {
+      dead = true;
+      io.disconnect();
+    };
+  }, [bundle, item, url]);
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={item.name}
+      aria-pressed={selected}
+      data-selected={selected}
+      data-selecting={selecting}
+      className="tile rounded-lg"
+      onClick={(e) => (e.metaKey || e.ctrlKey || e.shiftKey || selecting ? onToggle() : onOpen())}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen();
+        else if (e.key === ' ') {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+    >
+      <div ref={box} className="flex h-full w-full items-center justify-center">
+        {url ? (
+          <img src={url} alt="" draggable={false} className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex flex-col items-center gap-2 p-3 text-center">
+            <FileIcon kind={item.kind} size={36} />
+            <span className="line-clamp-2 text-xs [overflow-wrap:anywhere] text-sub">
+              {item.name}
+            </span>
+          </div>
+        )}
+      </div>
+      {item.kind === 'video' && (
+        <span className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-black/55 text-white">
+          <Icon name="play" size={16} />
+        </span>
+      )}
+      <div className="shade" />
+      <button
+        className="check"
+        aria-label={`Select ${item.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+      >
+        <Icon name="check" size={16} />
+      </button>
+    </div>
+  );
+}
+
 function FolderView({ bundle }: { bundle: SharedBundle }) {
   const [open, setOpen] = useState<SharePayloadItem | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const groups = useMemo(() => {
@@ -200,70 +318,95 @@ function FolderView({ bundle }: { bundle: SharedBundle }) {
   }, [bundle]);
 
   const total = bundle.items.reduce((n, i) => n + i.size, 0);
+  const toggle = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
 
-  const save = async (i: SharePayloadItem, memory = false) => {
-    setBusy(i.id);
+  const downloadMany = async (list: SharePayloadItem[]) => {
     setError('');
     try {
-      await saveItem(bundle, i, { memory });
+      for (const [n, i] of list.entries()) {
+        setProgress(list.length > 1 ? `${n + 1} of ${list.length}` : '…');
+        await saveItem(bundle, i, { memory: true });
+      }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError'))
         setError(e instanceof Error ? e.message : 'Download failed.');
     } finally {
-      setBusy(null);
+      setProgress(null);
     }
   };
-  const all = async () => {
-    for (const i of bundle.items) await save(i, true);
-  };
+  const chosen = bundle.items.filter((i) => sel.has(i.id));
+  const busy = progress !== null;
 
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col px-4">
+    <div className="mx-auto flex h-full max-w-6xl flex-col px-4">
       <header className="flex flex-none items-center gap-3 py-4">
-        <Logo size={30} />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold">{bundle.payload.title}</h1>
-          <div className="text-sm text-sub">
-            {bundle.items.length} file{bundle.items.length === 1 ? '' : 's'} · {formatBytes(total)}
-          </div>
-        </div>
-        <button className="btn btn-primary" disabled={busy !== null} onClick={() => void all()}>
-          <Icon name="download" size={20} /> Download all
-        </button>
+        {sel.size > 0 ? (
+          <>
+            <button
+              className="icon-btn"
+              aria-label="Clear selection"
+              onClick={() => setSel(new Set())}
+            >
+              <Icon name="close" size={22} />
+            </button>
+            <span className="mr-auto text-lg font-semibold">{sel.size} selected</span>
+            <button
+              className="btn btn-text"
+              onClick={() => setSel(new Set(bundle.items.map((i) => i.id)))}
+            >
+              Select all
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void downloadMany(chosen)}
+            >
+              <Icon name="download" size={20} /> {busy ? progress : 'Download selected'}
+            </button>
+          </>
+        ) : (
+          <>
+            <Logo size={30} />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-xl font-bold">{bundle.payload.title}</h1>
+              <div className="text-sm text-sub">
+                {bundle.items.length} file{bundle.items.length === 1 ? '' : 's'} ·{' '}
+                {formatBytes(total)}
+              </div>
+            </div>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void downloadMany(bundle.items)}
+            >
+              <Icon name="download" size={20} /> {busy ? progress : 'Download all'}
+            </button>
+          </>
+        )}
       </header>
       {error && <p className="error pb-2">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto pb-10">
         {groups.map((g) => (
-          <section key={g.dir} className="mb-4">
-            {g.dir && <h2 className="mb-1 text-sm font-semibold text-sub">{g.dir}</h2>}
-            <ul className="overflow-hidden rounded-2xl bg-paper2">
+          <section key={g.dir} className="mb-5">
+            {g.dir && <h2 className="mb-2 text-sm font-semibold text-sub">{g.dir}</h2>}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-1">
               {g.items.map((i) => (
-                <li key={i.id} className="flex items-center gap-3 px-3 py-2 hover:bg-fill">
-                  <button
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                    onClick={() => setOpen(i)}
-                  >
-                    <FileIcon kind={i.kind} size={28} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px]">{i.name}</span>
-                      <span className="text-xs text-sub">{formatBytes(i.size)}</span>
-                    </span>
-                  </button>
-                  <button
-                    className="icon-btn"
-                    aria-label={`Download ${i.name}`}
-                    disabled={busy !== null}
-                    onClick={() => void save(i)}
-                  >
-                    {busy === i.id ? (
-                      <div className="spinner dark !size-5" />
-                    ) : (
-                      <Icon name="download" />
-                    )}
-                  </button>
-                </li>
+                <SharedTile
+                  key={i.id}
+                  bundle={bundle}
+                  item={i}
+                  selected={sel.has(i.id)}
+                  selecting={sel.size > 0}
+                  onOpen={() => setOpen(i)}
+                  onToggle={() => toggle(i.id)}
+                />
               ))}
-            </ul>
+            </div>
           </section>
         ))}
       </div>
