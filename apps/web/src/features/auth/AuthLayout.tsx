@@ -59,7 +59,7 @@ export function AuthLayout({
 
   if (mobile) {
     return (
-      <main className="flex min-h-full flex-col bg-accent">
+      <main className="flex min-h-full flex-col bg-gradient-to-br from-[var(--brand-from)] to-[var(--brand-to)]">
         <div className="safe-top flex flex-col px-6 pt-8 pb-6 text-white">
           <div className="flex items-center gap-2 text-xl font-bold">
             <Logo size={28} inverted />
@@ -79,7 +79,7 @@ export function AuthLayout({
   return (
     <main className="flex min-h-full items-center justify-center p-6">
       <div className="grid min-h-[620px] w-full max-w-[1080px] grid-cols-[1fr_1fr] overflow-hidden rounded-[28px] bg-paper shadow-[var(--shadow-menu)]">
-        <section className="relative flex flex-col overflow-hidden bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] p-12 text-white">
+        <section className="relative flex flex-col overflow-hidden bg-gradient-to-br from-[var(--brand-from)] to-[var(--brand-to)] p-12 text-white">
           <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Logo size={34} inverted /> TeleVault
           </div>

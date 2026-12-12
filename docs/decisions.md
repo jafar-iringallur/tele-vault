@@ -84,3 +84,8 @@ A link is `/s/<id>#<key>`. The key (after `#`) never reaches the server; it open
 
 - **Share target.** The app registers for `SEND` and `SEND_MULTIPLE` (any file type). `ShareTargetPlugin` keeps the shared content URIs until the web layer collects them (on unlock and each time the app comes forward). Nothing uploads without the user: a "Save to TeleVault" sheet shows the files and the destination (last used folder, change, or make a new one), then the normal upload pipeline runs, including the duplicate prompt. Files are read straight from the sender's content URI, so the read grant lasts only while the app stays alive; the sheet asks the user to keep TeleVault open.
 - **Back button.** Capacitor core does not handle it; `@capacitor/app` is added and one listener closes an open sheet or dialog, else goes back one screen (the photo viewer is a screen, so this closes it), else goes to the top, and only exits from the top screen.
+
+## 35. New branding: cloud-diamond logo, purple-to-blue palette
+
+- The logo is the cloud-diamond on a purple (#A359FA) to blue (#49A0FC) squircle. Icons are cut from the supplied artwork with transparent corners (web icons, favicon, Android launcher). The adaptive Android icon uses the extracted glyph over a gradient layer; maskable and Apple icons are full-bleed.
+- The accent colour moved to indigo (#6A5CF8 light, #8A84FF dark) to sit between the two ends of the gradient; sign-in screens use the full gradient. In-app logo is `public/logo.png`.

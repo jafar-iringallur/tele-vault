@@ -33,7 +33,7 @@ export default defineConfig({
         name: 'TeleVault',
         short_name: 'TeleVault',
         description: 'Zero-knowledge cloud drive on Telegram',
-        theme_color: '#6d4aff',
+        theme_color: '#6a5cf8',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',

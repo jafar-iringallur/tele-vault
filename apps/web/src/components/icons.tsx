@@ -117,24 +117,15 @@ export function FileIcon({ kind, size = 20 }: { kind: string; size?: number }) {
   return <Icon name={k.icon} size={size} color={k.color} />;
 }
 
-export function Logo({ size = 28, inverted = false }: { size?: number; inverted?: boolean }) {
+export function Logo({ size = 28 }: { size?: number; inverted?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={PATHS.shield} fill={inverted ? '#fff' : 'var(--accent)'} />
-      <rect
-        x="8.5"
-        y="10.5"
-        width="7"
-        height="5.5"
-        rx="1"
-        fill={inverted ? 'var(--accent-dark)' : '#fff'}
-      />
-      <path
-        d="M10 10.5V9a2 2 0 0 1 4 0v1.5"
-        fill="none"
-        stroke={inverted ? 'var(--accent-dark)' : '#fff'}
-        strokeWidth="1.3"
-      />
-    </svg>
+    <img
+      src="/logo.png"
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      className="rounded-[22%]"
+    />
   );
 }
