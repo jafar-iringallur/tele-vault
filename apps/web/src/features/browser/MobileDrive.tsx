@@ -4,31 +4,37 @@ import { Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { FileTile, FolderTile } from '../../components/Tiles';
 import { SORT_LABEL, useUi, type SortMode } from '../../lib/ui';
+import type { DFolder } from '../../lib/drive/store';
 import { MoveSheet } from './MoveDialog';
 import { MobileViewer } from './MobileViewer';
 import { EmptyState } from './Trash';
 import { useBrowser } from './useBrowser';
 
 /** Phone Files and Search screens: edge-to-edge gallery, long-press to select, bottom action bar. */
-export function MobileDrive({ search = false }: { search?: boolean }) {
+export function MobileDrive({ starred = false }: { starred?: boolean }) {
   const { folderId: param } = useParams();
-  const folderId = search || !param || param === 'root' ? null : param;
-  const v = useBrowser(folderId, { search });
+  const folderId = starred || !param || param === 'root' ? null : param;
+  const v = useBrowser(folderId, { starred });
   const setQuery = useUi((s) => s.setQuery);
   const setSort = useUi((s) => s.setSort);
   const [sorting, setSorting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [folderMenu, setFolderMenu] = useState<DFolder | null>(null);
   const selecting = v.sel.size > 0;
 
   useEffect(() => {
-    if (search) input.current?.focus();
-    return () => {
-      if (search) setQuery('');
-    };
-  }, [search, setQuery]);
+    if (searchOpen) input.current?.focus();
+  }, [searchOpen]);
+  // Leaving the screen ends the search.
+  useEffect(() => () => setQuery(''), [setQuery]);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+  };
 
   const total = v.subFolders.length + v.subFiles.length;
-  const title = v.current?.name ?? 'Files';
+  const title = starred ? 'Starred' : (v.current?.name ?? 'Files');
   const barCls = 'safe-top flex-none';
 
   return (
@@ -45,10 +51,13 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
             </button>
           </div>
         </header>
-      ) : search ? (
+      ) : searchOpen ? (
         <header className={barCls}>
-          <div className="px-4 pt-3 pb-2">
-            <label className="flex h-12 items-center gap-3 rounded-2xl bg-search px-4">
+          <div className="flex items-center gap-1 px-2 pt-2 pb-2">
+            <button className="icon-btn" aria-label="Close search" onClick={closeSearch}>
+              <Icon name="back" />
+            </button>
+            <label className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl bg-search px-4">
               <Icon name="search" size={22} className="text-faint" />
               <input
                 ref={input}
@@ -83,6 +92,9 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
             >
               {title}
             </h1>
+            <button className="icon-btn" aria-label="Search" onClick={() => setSearchOpen(true)}>
+              <Icon name="search" />
+            </button>
             <button className="icon-btn" aria-label="Sort" onClick={() => setSorting(true)}>
               <Icon name="sort" />
             </button>
@@ -98,9 +110,17 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
             It may have been deleted.
           </EmptyState>
         ) : total === 0 ? (
-          search ? (
-            <EmptyState icon="search" title={v.query.trim() ? 'No results' : 'Search your vault'}>
-              {v.query.trim() ? 'Try a different name.' : 'Type part of a file or folder name.'}
+          v.query.trim() ? (
+            <EmptyState icon="search" title="No results">
+              Try a different name.
+            </EmptyState>
+          ) : searchOpen ? (
+            <EmptyState icon="search" title="Search your vault">
+              Type part of a file or folder name.
+            </EmptyState>
+          ) : starred ? (
+            <EmptyState icon="star" title="No starred files">
+              Open a file and tap the star to keep it here.
             </EmptyState>
           ) : v.syncing && !v.loaded ? (
             <div className="flex justify-center p-16">
@@ -127,6 +147,7 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
                         height={132}
                         count={s?.count ?? 0}
                         cover={s?.cover}
+                        onMenu={() => setFolderMenu(f)}
                         selected={v.sel.has(f.id)}
                         selecting={selecting}
                         onOpen={() => v.open({ kind: 'folder', item: f })}
@@ -168,8 +189,9 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
       {selecting && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-stroke bg-paper2">
           {v.selected.some((e) => e.kind === 'file') && (
-            <Action icon="download" label="Download" onClick={() => void v.download(v.selected)} />
+            <Action icon="star" label="Star" onClick={() => void v.star(v.selected)} />
           )}
+          <Action icon="download" label="Download" onClick={() => void v.download(v.selected)} />
           {v.selected.length === 1 && (
             <Action icon="edit" label="Rename" onClick={() => void v.rename(v.selected[0]!)} />
           )}
@@ -191,6 +213,42 @@ export function MobileDrive({ search = false }: { search?: boolean }) {
               }}
             />
           ))}
+        </Sheet>
+      )}
+      {folderMenu && (
+        <Sheet title={folderMenu.name} onClose={() => setFolderMenu(null)}>
+          {(
+            [
+              ['folder', 'Open', () => v.open({ kind: 'folder', item: folderMenu })],
+              [
+                'download',
+                'Download',
+                () => void v.download([{ kind: 'folder', item: folderMenu }]),
+              ],
+              ['edit', 'Rename', () => void v.rename({ kind: 'folder', item: folderMenu })],
+              ['move', 'Move to…', () => v.setMoving([{ kind: 'folder', item: folderMenu }])],
+            ] as const
+          ).map(([icon, label, run]) => (
+            <SheetItem
+              key={label}
+              icon={icon}
+              label={label}
+              onClick={() => {
+                setFolderMenu(null);
+                run();
+              }}
+            />
+          ))}
+          <SheetItem
+            icon="trash"
+            label="Move to trash"
+            danger
+            onClick={() => {
+              const f = folderMenu;
+              setFolderMenu(null);
+              void v.trash([{ kind: 'folder', item: f }]);
+            }}
+          />
         </Sheet>
       )}
       {v.moving && (
@@ -220,7 +278,7 @@ function Action({
   onClick,
   danger,
 }: {
-  icon: 'download' | 'edit' | 'move' | 'trash';
+  icon: 'download' | 'edit' | 'move' | 'trash' | 'star';
   label: string;
   onClick: () => void;
   danger?: boolean;

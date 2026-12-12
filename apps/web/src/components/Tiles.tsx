@@ -106,6 +106,11 @@ export function FileTile({
           </span>
         </div>
       )}
+      {file.favorite && (
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 text-white drop-shadow">
+          <Icon name="star" size={16} />
+        </span>
+      )}
       <div className="shade" />
       <CheckButton onToggle={p.onToggle} label={`Select ${file.name}`} />
     </div>
@@ -117,8 +122,16 @@ export function FolderTile({
   count,
   cover,
   height = 148,
+  onMenu,
   ...p
-}: TileProps & { folder: DFolder; count: number; cover?: DFile; height?: number }) {
+}: TileProps & {
+  folder: DFolder;
+  count: number;
+  cover?: DFile;
+  height?: number;
+  /** Opens the folder's actions, anchored to the ⋮ button. */
+  onMenu?: (anchor: DOMRect) => void;
+}) {
   const h = useTile(p);
   return (
     <div
@@ -150,6 +163,21 @@ export function FolderTile({
         </div>
       </div>
       <CheckButton onToggle={p.onToggle} label={`Select folder ${folder.name}`} />
+      {onMenu && (
+        <button
+          className="more-btn"
+          aria-label={`Actions for folder ${folder.name}`}
+          aria-haspopup="menu"
+          onClick={(e) => {
+            e.stopPropagation();
+            onMenu(e.currentTarget.getBoundingClientRect());
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Icon name="more" size={20} />
+        </button>
+      )}
     </div>
   );
 }

@@ -13,11 +13,11 @@ import { Preview } from './Preview';
 import { EmptyState } from './Trash';
 import { useBrowser, type Entry } from './useBrowser';
 
-export function DesktopDrive() {
+export function DesktopDrive({ starred = false }: { starred?: boolean }) {
   const { folderId: param } = useParams();
-  const folderId = !param || param === 'root' ? null : param;
+  const folderId = starred || !param || param === 'root' ? null : param;
   // While a query is typed the search results replace the folder view.
-  const v = useBrowser(folderId, { search: false });
+  const v = useBrowser(folderId, { starred });
   const setSort = useUi((s) => s.setSort);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -33,8 +33,15 @@ export function DesktopDrive() {
         icon: one.kind === 'folder' ? 'folder' : 'search',
         onClick: () => v.open(one),
       });
-    if (list.some((e) => e.kind === 'file'))
-      items.push({ label: 'Download', icon: 'download', onClick: () => void v.download(list) });
+    if (list.some((e) => e.kind === 'file')) {
+      const all = list.filter((e) => e.kind === 'file').every((e) => e.item.favorite);
+      items.push({
+        label: all ? 'Remove from starred' : 'Add to starred',
+        icon: all ? 'starOutline' : 'star',
+        onClick: () => void v.star(list),
+      });
+    }
+    items.push({ label: 'Download', icon: 'download', onClick: () => void v.download(list) });
     if (one) items.push({ label: 'Rename', icon: 'edit', onClick: () => void v.rename(one) });
     items.push({ label: 'Move to…', icon: 'move', onClick: () => v.setMoving(list) });
     items.push({
@@ -83,7 +90,9 @@ export function DesktopDrive() {
   const total = v.subFolders.length + v.subFiles.length;
   const title = v.query.trim()
     ? `Results for “${v.query.trim()}”`
-    : (v.current?.name ?? 'All files');
+    : starred
+      ? 'Starred'
+      : (v.current?.name ?? 'All files');
 
   const bar = 'flex h-14 items-center gap-1 rounded-2xl px-2';
   return (
@@ -117,13 +126,23 @@ export function DesktopDrive() {
             {v.selected.some((e) => e.kind === 'file') && (
               <button
                 className="icon-btn !text-white hover:!bg-white/20"
+                title="Star"
+                aria-label="Star"
+                onClick={() => void v.star(v.selected)}
+              >
+                <Icon name="star" size={22} />
+              </button>
+            )}
+            {
+              <button
+                className="icon-btn !text-white hover:!bg-white/20"
                 title="Download"
                 aria-label="Download"
                 onClick={() => void v.download(v.selected)}
               >
                 <Icon name="download" size={22} />
               </button>
-            )}
+            }
             {v.selected.length === 1 && (
               <button
                 className="icon-btn !text-white hover:!bg-white/20"
@@ -182,7 +201,7 @@ export function DesktopDrive() {
             >
               <Icon name="sort" size={20} /> {SORT_LABEL[v.sort]}
             </button>
-            {!v.query.trim() && (
+            {!v.query.trim() && !starred && (
               <button className="btn" onClick={() => void newFolder()}>
                 <Icon name="newFolder" size={20} /> New folder
               </button>
@@ -212,6 +231,10 @@ export function DesktopDrive() {
             <div className="flex justify-center p-16">
               <div className="spinner dark" />
             </div>
+          ) : starred ? (
+            <EmptyState icon="star" title="No starred files">
+              Open a file and tap the star, or right-click a file and choose Add to starred.
+            </EmptyState>
           ) : (
             <EmptyState icon="cloudUp" title="Nothing here yet">
               Drop files anywhere on this page, or press <strong>Upload</strong>. Everything is
@@ -238,6 +261,9 @@ export function DesktopDrive() {
                         onOpen={() => v.open(e)}
                         onToggle={() => v.toggle(f.id)}
                         onContext={context(e)}
+                        onMenu={(r) => {
+                          setMenu({ x: r.right - 224, y: r.bottom + 4, items: itemsFor([e]) });
+                        }}
                       />
                     );
                   })}

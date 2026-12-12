@@ -101,8 +101,8 @@ export function App() {
           <Route path="/f/:folderId" element={mobile ? <MobileDrive /> : <DesktopDrive />} />
           <Route path="/trash" element={mobile ? <MobileTrash /> : <DesktopTrash />} />
           <Route
-            path="/search"
-            element={mobile ? <MobileDrive search /> : <Navigate to="/f/root" replace />}
+            path="/starred"
+            element={mobile ? <MobileDrive starred /> : <DesktopDrive starred />}
           />
           <Route
             path="/settings"

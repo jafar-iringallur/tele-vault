@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { askConfirm } from '../../components/dialogs';
 import { Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
-import { trashFile } from '../../lib/drive/actions';
+import { setStarred, trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { prefetch } from '../../lib/preview';
 import { downloadToDevice } from '../../lib/transfers';
@@ -104,11 +104,12 @@ export function MobileViewer({
             </div>
           </div>
           <button
-            className="icon-btn !text-white"
-            aria-label="Download"
-            onClick={() => void downloadToDevice(file)}
+            className={`icon-btn !text-white ${file.favorite ? '!text-amber-300' : ''}`}
+            aria-label={file.favorite ? 'Remove from starred' : 'Add to starred'}
+            aria-pressed={file.favorite}
+            onClick={() => void setStarred([file.id], !file.favorite)}
           >
-            <Icon name="download" />
+            <Icon name={file.favorite ? 'star' : 'starOutline'} />
           </button>
           <button
             className="icon-btn !text-white"

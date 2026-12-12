@@ -13,7 +13,7 @@ type Source = { url: string | null; pct: number; error: string };
  * Where a file's bytes come from for viewing. Video and audio stream while they play (service
  * worker); everything else is downloaded and decrypted in full, with progress.
  */
-function useSource(file: DFile, enabled: boolean): Source {
+function useSource(file: DFile, enabled: boolean, noStream: boolean): Source {
   const demo = file.demoUrl ?? null;
   const [state, setState] = useState<Source>({ url: demo, pct: 0, error: '' });
 
@@ -21,7 +21,7 @@ function useSource(file: DFile, enabled: boolean): Source {
     if (!enabled || demo) return;
     let alive = true;
     setState({ url: null, pct: 0, error: '' });
-    if ((file.kind === 'video' || file.kind === 'audio') && streamingAvailable()) {
+    if ((file.kind === 'video' || file.kind === 'audio') && !noStream && streamingAvailable()) {
       const s = registerStream(file);
       setState({ url: s.url, pct: 0, error: '' });
       return () => {
@@ -50,7 +50,7 @@ function useSource(file: DFile, enabled: boolean): Source {
       alive = false;
       release();
     };
-  }, [file, enabled, demo]);
+  }, [file, enabled, demo, noStream]);
 
   return state;
 }
@@ -84,7 +84,8 @@ export const MediaStage = forwardRef<
   const tooBig =
     file.sizePlain > PREVIEW_MAX_BYTES && file.kind !== 'video' && file.kind !== 'audio';
   const can = isPreviewable(file) && !tooBig;
-  const src = useSource(file, can);
+  const [noStream, setNoStream] = useState(false);
+  const src = useSource(file, can, noStream);
   const thumb = useThumb(file);
   const [text, setText] = useState<string | null>(null);
 
@@ -156,6 +157,11 @@ export const MediaStage = forwardRef<
           poster={thumb}
           mobile={mobile}
           onTap={onTap}
+          onFail={() => {
+            if (noStream) return false;
+            setNoStream(true); // streaming not working here: download it instead
+            return true;
+          }}
           onDownload={() => void downloadToDevice(file)}
         />
       );

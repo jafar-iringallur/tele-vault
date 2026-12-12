@@ -107,6 +107,7 @@ export function DesktopShell() {
             {(
               [
                 ['/f/root', 'photos', 'All files'],
+                ['/starred', 'star', 'Starred'],
                 ['/trash', 'trash', 'Trash'],
               ] as const
             ).map(([to, icon, label]) => (

@@ -288,6 +288,33 @@
     background: var(--accent);
     border-color: var(--accent);
   }
+  .tile .more-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    color: #fff;
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(6px);
+  }
+  .tile .more-btn:hover {
+    background: rgb(0 0 0 / 0.65);
+  }
+  @media (hover: hover) {
+    .tile .more-btn {
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    .tile:hover .more-btn,
+    .tile .more-btn:focus-visible {
+      opacity: 1;
+    }
+  }
   .tile .shade {
     position: absolute;
     inset: 0;

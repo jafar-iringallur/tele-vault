@@ -58,6 +58,8 @@ async function answer(req: RangeRequest, port: MessagePort) {
     if (total === 0 || start >= total)
       return port.postMessage({ ok: true, data: new ArrayBuffer(0), start, end, total, mime: '' });
     const data = await readPlainRange(reader, start, end + 1);
+    // Warm the next stored part (~20 MB) so playback doesn't stall at part boundaries.
+    if (end + 1 < total) void readPlainRange(reader, end + 1, end + 2).catch(() => undefined);
     const mime =
       src.file.mime && src.file.mime !== 'application/octet-stream'
         ? src.file.mime

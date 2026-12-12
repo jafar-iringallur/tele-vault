@@ -9,7 +9,7 @@ import { enqueueUploads } from '../../lib/transfers';
 
 const TABS: { to: string; icon: IconName; label: string; end?: boolean }[] = [
   { to: '/f/root', icon: 'photos', label: 'Files' },
-  { to: '/search', icon: 'search', label: 'Search' },
+  { to: '/starred', icon: 'star', label: 'Starred' },
   { to: '/trash', icon: 'trash', label: 'Trash' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ];

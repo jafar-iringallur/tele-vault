@@ -57,7 +57,7 @@ export function Menu({
       ref={ref}
       role="menu"
       style={pos}
-      className="pop fixed z-[60] min-w-56 rounded-2xl bg-paper2 py-2 shadow-[var(--shadow-menu)]"
+      className="pop fixed z-[60] min-w-56 rounded-2xl bg-paper2 py-2 text-ink shadow-[var(--shadow-menu)]"
     >
       {items.map((it) => (
         <div key={it.label}>

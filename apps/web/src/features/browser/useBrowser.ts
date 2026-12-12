@@ -1,14 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { askText } from '../../components/dialogs';
+import { askConfirm, askText } from '../../components/dialogs';
 import {
   moveItem,
   renameFile,
   renameFolder,
+  setStarred,
   trashFile,
   trashFolder,
 } from '../../lib/drive/actions';
-import { breadcrumbs, childrenOf, useDrive, type DFile, type DFolder } from '../../lib/drive/store';
+import {
+  breadcrumbs,
+  childrenOf,
+  descendants,
+  useDrive,
+  type DFile,
+  type DFolder,
+} from '../../lib/drive/store';
 import { downloadToDevice } from '../../lib/transfers';
 import { useUi } from '../../lib/ui';
 
@@ -36,7 +44,7 @@ function dayLabel(ms: number): string {
 }
 
 /** Everything a browsing screen needs, shared by the desktop and the phone UI. */
-export function useBrowser(folderId: string | null, opts: { search: boolean }) {
+export function useBrowser(folderId: string | null, opts: { starred?: boolean }) {
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const folders = useDrive((s) => s.folders);
@@ -63,9 +71,9 @@ export function useBrowser(folderId: string | null, opts: { search: boolean }) {
       fi = Object.values(files).filter(
         (f) => f.trashedAt === null && f.name.toLowerCase().includes(q),
       );
-    } else if (opts.search) {
+    } else if (opts.starred) {
       fo = [];
-      fi = [];
+      fi = Object.values(files).filter((f) => f.trashedAt === null && f.favorite);
     } else {
       const c = childrenOf({ folders, files }, folderId);
       fo = c.folders;
@@ -83,7 +91,7 @@ export function useBrowser(folderId: string | null, opts: { search: boolean }) {
             : b.sortTime - a.sortTime,
     );
     return { subFolders: fo, subFiles: fi };
-  }, [folders, files, folderId, searching, opts.search, q, sort]);
+  }, [folders, files, folderId, searching, opts.starred, q, sort]);
 
   const groups: FileGroup[] = useMemo(() => {
     if (sort !== 'newest' && sort !== 'oldest') return [{ label: null, files: subFiles }];
@@ -168,9 +176,37 @@ export function useBrowser(folderId: string | null, opts: { search: boolean }) {
       await (e.kind === 'folder' ? trashFolder(e.item.id) : trashFile(e.item.id));
     setSel(new Set());
   };
-  const download = async (list: Entry[]) => {
+  const star = async (list: Entry[]) => {
     const fl = list.filter((e): e is Extract<Entry, { kind: 'file' }> => e.kind === 'file');
-    for (const e of fl) await downloadToDevice(e.item, { memory: fl.length > 1 });
+    if (fl.length === 0) return;
+    await setStarred(
+      fl.map((e) => e.item.id),
+      !fl.every((e) => e.item.favorite),
+    );
+  };
+  const download = async (list: Entry[]) => {
+    // A folder downloads as the files inside it (all levels), one after another.
+    const seen = new Map<string, DFile>();
+    for (const e of list) {
+      if (e.kind === 'file') seen.set(e.item.id, e.item);
+      else
+        for (const f of descendants({ folders, files }, e.item.id).files)
+          if (f.trashedAt === null) seen.set(f.id, f);
+    }
+    const all = [...seen.values()];
+    if (all.length === 0) {
+      useDrive.getState().setToast('There are no files to download.');
+      return;
+    }
+    if (all.length > 10) {
+      const ok = await askConfirm({
+        title: `Download ${all.length} files?`,
+        message: 'They will be saved one by one.',
+        confirm: 'Download',
+      });
+      if (!ok) return;
+    }
+    for (const f of all) await downloadToDevice(f, { memory: all.length > 1 });
   };
   const moveTo = (target: string | null) => {
     for (const e of moving ?? []) void moveItem(e.kind, e.item.id, target);
@@ -212,6 +248,7 @@ export function useBrowser(folderId: string | null, opts: { search: boolean }) {
     rename,
     trash,
     download,
+    star,
   };
 }
 

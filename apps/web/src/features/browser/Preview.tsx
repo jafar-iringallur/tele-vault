@@ -3,7 +3,7 @@ import { askConfirm } from '../../components/dialogs';
 import { FileIcon, Icon } from '../../components/icons';
 import type { ZoomHandle } from '../../components/media/ZoomableImage';
 import { Menu, type MenuItem } from '../../components/Menu';
-import { trashFile } from '../../lib/drive/actions';
+import { setStarred, trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { formatBytes } from '../../lib/format';
 import { prefetch } from '../../lib/preview';
@@ -96,6 +96,11 @@ export function Preview({
   if (!file) return null;
   const isImage = file.kind === 'image';
   const items: MenuItem[] = [
+    {
+      label: file.favorite ? 'Remove from starred' : 'Add to starred',
+      icon: file.favorite ? 'starOutline' : 'star',
+      onClick: () => void setStarred([file.id], !file.favorite),
+    },
     { label: 'Download', icon: 'download', onClick: () => void downloadToDevice(file) },
     { label: 'Rename', icon: 'edit', onClick: () => onRename(file) },
     { label: 'Move to…', icon: 'move', onClick: () => onMove(file) },
@@ -157,12 +162,13 @@ export function Preview({
           </div>
         )}
         <button
-          className={btn}
-          aria-label="Download"
-          title="Download"
-          onClick={() => void downloadToDevice(file)}
+          className={`${btn} ${file.favorite ? '!text-amber-300' : ''}`}
+          aria-label={file.favorite ? 'Remove from starred' : 'Add to starred'}
+          aria-pressed={file.favorite}
+          title={file.favorite ? 'Remove from starred' : 'Add to starred'}
+          onClick={() => void setStarred([file.id], !file.favorite)}
         >
-          <Icon name="download" />
+          <Icon name={file.favorite ? 'star' : 'starOutline'} />
         </button>
         <button
           className={btn}

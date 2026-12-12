@@ -72,6 +72,18 @@ export async function renameFile(id: string, name: string): Promise<void> {
   );
 }
 
+/** Star or unstar files (any kind). Optimistic, rolled back if the server refuses. */
+export async function setStarred(ids: string[], favorite: boolean): Promise<void> {
+  await optimistic(
+    () => patchLocal('files', ids, { favorite }),
+    async () => {
+      const rows = await Promise.all(ids.map((id) => api.patchFile(id, { favorite })));
+      await recordRows([], rows);
+    },
+    favorite ? 'Could not star' : 'Could not remove star',
+  );
+}
+
 /** True if `target` is `id` itself or inside it: moving there would create a cycle. */
 export function wouldCycle(id: string, target: string | null): boolean {
   const { folders } = useDrive.getState();

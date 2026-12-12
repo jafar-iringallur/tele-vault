@@ -43,6 +43,7 @@ export function VideoPlayer({
   onTap,
   onDownload,
   keyboard = true,
+  onFail,
 }: {
   src: string;
   poster?: string | null;
@@ -51,6 +52,8 @@ export function VideoPlayer({
   onTap?: () => void;
   onDownload?: () => void;
   keyboard?: boolean;
+  /** Called when the source fails to load (so the caller can fall back to a full download). */
+  onFail?: () => boolean | void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -304,7 +307,9 @@ export function VideoPlayer({
           const n = v.buffered.length;
           if (n) setBuffered(v.buffered.end(n - 1));
         }}
-        onError={() => setError(true)}
+        onError={() => {
+          if (onFail?.() !== true) setError(true);
+        }}
         onClick={undefined}
       />
       {/* Tap target over the picture */}

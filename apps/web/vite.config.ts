@@ -18,6 +18,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/v1\//, /^\/health$/, /^\/_stream\//],
         // Streams video and audio to the player while it downloads (see lib/stream.ts).
         importScripts: ['stream-sw.js'],
+        skipWaiting: true,
+        clientsClaim: true,
       },
       manifest: {
         name: 'TeleVault',

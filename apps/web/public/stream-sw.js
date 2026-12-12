@@ -1,4 +1,3 @@
-/* eslint-env serviceworker */
 /* global self, MessageChannel, setTimeout, clearTimeout, Response, URL */
 /* TeleVault streaming bridge (imported by the generated service worker).
  *
