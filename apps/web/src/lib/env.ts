@@ -37,3 +37,8 @@ export const clearServer = () => localStorage.removeItem(SERVER_KEY);
 
 /** Origin used when building links to give out: the server, never the app's own address. */
 export const publicOrigin = (): string => (isNativeApp ? apiBase() : location.origin);
+
+/** Always the newest release: GitHub redirects `latest` to the most recent one. */
+export const ANDROID_APK_URL =
+  (import.meta.env.VITE_ANDROID_APK_URL as string | undefined) ??
+  'https://github.com/jafar-iringallur/tele-vault/releases/latest/download/TeleVault.apk';

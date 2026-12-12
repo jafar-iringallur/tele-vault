@@ -27,3 +27,20 @@ Settings, Camera backup. Pick photos and/or videos, Wi-Fi only, and whether to i
 already on the phone, then tap Back up now. Files go to a top-level "Camera backup" folder, are
 encrypted on the phone, and are never uploaded twice (a local list plus the vault's own duplicate
 check). Automatic backup when a new photo is taken is the next phase.
+
+## Installing and releasing
+
+**Install (users):** open the TeleVault web app on your Android phone, go to Settings → "Download for Android", or use the always-latest link
+`https://github.com/jafar-iringallur/tele-vault/releases/latest/download/TeleVault.apk`.
+Open the file and allow "Install unknown apps" for your browser when asked. On first launch enter your Worker URL.
+Updates: download the newer APK and install over the old one (same signing key, data is kept).
+
+**Release (maintainer):** push a tag, e.g. `git tag v1.0.1 && git push origin v1.0.1`. The "Android release" workflow builds a signed APK and attaches it to the release; the link above then serves it. One-time setup, repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_B64` | `base64 -i release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password (key password is the same) |
+| `ANDROID_KEY_ALIAS` | `televault` |
+
+Keep the keystore backed up: losing it means users must uninstall before installing a newer build.

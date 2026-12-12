@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CameraBackupCard } from '../../components/CameraBackupCard';
-import { apiBase, clearServer, isNativeApp } from '../../lib/env';
+import { ANDROID_APK_URL, apiBase, clearServer, isNativeApp } from '../../lib/env';
 import { useState } from 'react';
 import { FileIcon, Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -148,6 +148,17 @@ export function MobileSettings() {
           <ThemePicker />
         </section>
         {isNativeApp && <CameraBackupCard />}
+        {!isNativeApp && /android/i.test(navigator.userAgent) && (
+          <section className="rounded-3xl bg-paper2 p-4">
+            <h2 className="mb-1 text-sm font-semibold text-sub">Android app</h2>
+            <p className="mb-3 text-sm text-sub">
+              Backs up new photos automatically, even when the app is closed.
+            </p>
+            <a className="btn btn-block no-underline" href={ANDROID_APK_URL}>
+              Download for Android
+            </a>
+          </section>
+        )}
         <section className="rounded-3xl bg-paper2 p-4">
           <h2 className="mb-1 text-sm font-semibold text-sub">Sharing</h2>
           <Link to="/shared" className="btn btn-block no-underline">
