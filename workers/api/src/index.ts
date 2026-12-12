@@ -19,18 +19,22 @@ app.use('*', async (c, next) => {
   c.header('Cross-Origin-Resource-Policy', 'same-origin');
 });
 
-// CORS is off unless ALLOWED_ORIGIN names the one origin allowed to call the API. When the app
-// and the API share an origin (the default deployment) no cross-origin access exists at all.
+// CORS: the web app shares the API's origin, so no cross-origin access is needed for it. Two
+// origins are allowed: ALLOWED_ORIGIN (optional, for a separately hosted web app) and the Android
+// app's own origin. The API uses bearer tokens, not cookies, so a page on that origin can do
+// nothing without a token the user typed in.
+const ANDROID_APP_ORIGIN = 'https://localhost';
 app.use('*', (c, next) =>
-  c.env.ALLOWED_ORIGIN
-    ? cors({
-        origin: c.env.ALLOWED_ORIGIN,
-        allowHeaders: ['Authorization', 'Content-Type', 'X-Setup-Secret', 'X-Share-Proof'],
-        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        exposeHeaders: ['Content-Range', 'Content-Length'],
-        maxAge: 600,
-      })(c, next)
-    : next(),
+  cors({
+    origin: (origin) =>
+      origin === ANDROID_APP_ORIGIN || (c.env.ALLOWED_ORIGIN && origin === c.env.ALLOWED_ORIGIN)
+        ? origin
+        : '',
+    allowHeaders: ['Authorization', 'Content-Type', 'X-Setup-Secret', 'X-Share-Proof'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    exposeHeaders: ['Content-Range', 'Content-Length'],
+    maxAge: 600,
+  })(c, next),
 );
 
 app.use('/v1/*', requireAuth);

@@ -1,4 +1,4 @@
-import { API_URL } from '../env';
+import { apiBase } from '../env';
 import type {
   BatchOp,
   FileDto,
@@ -48,7 +48,7 @@ async function request<T>(
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${apiBase()}${path}`, {
       method,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -85,7 +85,7 @@ function uploadBytes(
 ): Promise<{ msgId: number; fileId: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_URL}${path}`);
+    xhr.open('POST', `${apiBase()}${path}`);
     if (bearer) xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = (e) => onProgress(Math.min(e.loaded, bytes.length));
@@ -110,7 +110,7 @@ function uploadBytes(
 async function publicFetch(path: string, proof: string | null, signal?: AbortSignal) {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/v1/public${path}`, {
+    res = await fetch(`${apiBase()}/v1/public${path}`, {
       headers: proof ? { 'X-Share-Proof': proof } : {},
       signal,
     });
@@ -137,7 +137,7 @@ export const api = {
     request<ShareDto>('PATCH', `/v1/shares/${id}`, { expiresAt }),
   deleteShare: (id: string) => request<{ ok: true }>('DELETE', `/v1/shares/${id}`),
   tgCheck: (setupSecret: string) =>
-    fetch(`${API_URL}/v1/tg/check`, { headers: { 'X-Setup-Secret': setupSecret } }).then(
+    fetch(`${apiBase()}/v1/tg/check`, { headers: { 'X-Setup-Secret': setupSecret } }).then(
       async (res) => {
         const json = await res.json().catch(() => null);
         if (!res.ok) throw toError(res.status, json);
@@ -148,7 +148,7 @@ export const api = {
   tgDownload: async (fileId: string, signal?: AbortSignal): Promise<Uint8Array> => {
     let res: Response;
     try {
-      res = await fetch(`${API_URL}/v1/tg/file?fileId=${encodeURIComponent(fileId)}`, {
+      res = await fetch(`${apiBase()}/v1/tg/file?fileId=${encodeURIComponent(fileId)}`, {
         headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
         signal,
       });

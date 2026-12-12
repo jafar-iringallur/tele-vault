@@ -12,6 +12,8 @@ export interface Env {
   SETUP_SECRET: string;
   /** Secret: the BotFather token. Never sent to the browser. */
   TG_BOT_TOKEN: string;
+  /** Optional. A self-hosted Bot API server (or a test double) instead of api.telegram.org. */
+  TG_API_BASE?: string;
   /** Id of the private storage channel, e.g. -1001234567890 (the bot must be its admin). */
   TG_CHAT_ID: string;
 }

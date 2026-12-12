@@ -173,6 +173,15 @@ describe('cross-origin access and headers', () => {
     expect(bad.headers.get('access-control-allow-origin')).not.toBe('https://evil.example');
   });
 
+  it('allows the Android app origin without configuration', async () => {
+    const res = await app.request(
+      '/health',
+      { headers: { Origin: 'https://localhost' } },
+      NOCORS(),
+    );
+    expect(res.headers.get('access-control-allow-origin')).toBe('https://localhost');
+  });
+
   it('sets no-store and nosniff on API responses', async () => {
     const res = await app.request('/health', {}, env(fakeDb(null)));
     expect(res.headers.get('cache-control')).toBe('no-store');

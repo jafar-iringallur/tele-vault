@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { CameraBackupCard } from '../../components/CameraBackupCard';
+import { apiBase, clearServer, isNativeApp } from '../../lib/env';
 import { useState } from 'react';
 import { FileIcon, Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -145,6 +147,7 @@ export function MobileSettings() {
           <h2 className="mb-3 text-sm font-semibold text-sub">Appearance</h2>
           <ThemePicker />
         </section>
+        {isNativeApp && <CameraBackupCard />}
         <section className="rounded-3xl bg-paper2 p-4">
           <h2 className="mb-1 text-sm font-semibold text-sub">Sharing</h2>
           <Link to="/shared" className="btn btn-block no-underline">
@@ -171,6 +174,20 @@ export function MobileSettings() {
           <button className="btn btn-block" onClick={() => useSession.getState().lock()}>
             <Icon name="lock" size={20} /> Lock vault now
           </button>
+          {isNativeApp && (
+            <div className="mt-3 text-sm text-sub">
+              Server: {apiBase()}{' '}
+              <button
+                className="btn-text underline"
+                onClick={() => {
+                  clearServer();
+                  location.reload();
+                }}
+              >
+                Change
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <InstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />

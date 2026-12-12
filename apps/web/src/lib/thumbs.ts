@@ -76,12 +76,13 @@ export async function videoThumb(file: Blob): Promise<Blob | null> {
 }
 
 /** Thumbnail for a file just being uploaded (image or video), or null. */
-export const makeThumb = (file: File, kind: string): Promise<Blob | null> =>
-  kind === 'image'
-    ? imageThumb(file, file.name)
-    : kind === 'video'
-      ? videoThumb(file)
-      : Promise.resolve(null);
+export async function makeThumb(file: File, kind: string): Promise<Blob | null> {
+  // Files read lazily (Android camera backup) offer asBlob() for the small ones.
+  const lazy = (file as File & { asBlob?: () => Promise<Blob | null> }).asBlob;
+  const src = lazy ? await lazy.call(file) : file;
+  if (!src) return null;
+  return kind === 'image' ? imageThumb(src, file.name) : kind === 'video' ? videoThumb(src) : null;
+}
 
 // ---- encryption: the thumbnail is bound to its file id, like every other field --------------
 

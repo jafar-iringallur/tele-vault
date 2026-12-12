@@ -50,13 +50,23 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Failed');
 // ---- uploads: one file at a time -----------------------------------------------------------
 
 let draining = false;
-const queue: Array<{ id: string; file: File; folderId: string | null }> = [];
+export interface UploadExtras {
+  /** Never ask about duplicates: skip them (automatic backups have no one to ask). */
+  silent?: boolean;
+  /** Called once, with how the upload ended. */
+  onSettled?: (status: Transfer['status']) => void;
+}
+const queue: Array<{ id: string; file: File; folderId: string | null; extras?: UploadExtras }> = [];
 
-export function enqueueUploads(files: File[], folderId: string | null): void {
+export function enqueueUploads(
+  files: File[],
+  folderId: string | null,
+  extras?: UploadExtras,
+): void {
   for (const file of files) {
     const id = crypto.randomUUID();
     add({ id, kind: 'upload', name: file.name, size: file.size, done: 0, status: 'queued' });
-    queue.push({ id, file, folderId });
+    queue.push({ id, file, folderId, extras });
   }
   void drain();
 }
@@ -68,14 +78,14 @@ async function drain() {
     for (let job = queue.shift(); job; job = queue.shift()) {
       if (useTransfers.getState().items.find((t) => t.id === job!.id)?.status === 'cancelled')
         continue;
-      await runUpload(job.id, job.file, job.folderId);
+      await runUpload(job.id, job.file, job.folderId, job.extras);
     }
   } finally {
     draining = false;
   }
 }
 
-async function runUpload(id: string, file: File, folderId: string | null) {
+async function runUpload(id: string, file: File, folderId: string | null, extras?: UploadExtras) {
   const ctrl = new AbortController();
   controllers.set(id, ctrl);
   patch(id, { status: 'running' });
@@ -108,12 +118,14 @@ async function runUpload(id: string, file: File, folderId: string | null) {
         signal: ctrl.signal,
         onProgress: (done, total) => patch(id, { done, size: total }),
         onDuplicate: () =>
-          askConfirm({
-            title: 'Duplicate file',
-            message: `“${file.name}” is already in your vault. Keep both copies?`,
-            confirm: 'Keep both',
-            cancel: 'Skip',
-          }),
+          extras?.silent
+            ? Promise.resolve(false)
+            : askConfirm({
+                title: 'Duplicate file',
+                message: `“${file.name}” is already in your vault. Keep both copies?`,
+                confirm: 'Keep both',
+                cancel: 'Skip',
+              }),
       },
     );
     patch(id, { status: res.status === 'skipped' ? 'skipped' : 'done', done: file.size });
@@ -122,6 +134,7 @@ async function runUpload(id: string, file: File, folderId: string | null) {
     patch(id, { status: aborted ? 'cancelled' : 'error', error: aborted ? undefined : errMsg(e) });
   } finally {
     controllers.delete(id);
+    extras?.onSettled?.(useTransfers.getState().items.find((t) => t.id === id)?.status ?? 'error');
   }
 }
 

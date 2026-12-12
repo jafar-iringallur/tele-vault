@@ -1,3 +1,4 @@
+import { publicOrigin } from './env';
 import {
   KDF_DEFAULT_PARAMS,
   SHARE_MAX_FILES,
@@ -87,7 +88,7 @@ export async function setShareExpiry(id: string, expiresAt: number | null): Prom
 
 /** The URL to give out. Without a password the key rides in the #fragment, which is never sent. */
 export async function shareUrl(s: ShareDto): Promise<string> {
-  const base = `${location.origin}/s/${s.id}`;
+  const base = `${publicOrigin()}/s/${s.id}`;
   if (s.hasPassword) return base;
   const { meta } = requireKeys();
   const sk = await openShareKeyForOwner(meta, fromB64u(s.keyEnc), s.id);

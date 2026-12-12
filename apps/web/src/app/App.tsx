@@ -1,4 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { ConnectServer } from '../features/auth/ConnectServer';
+import { hasServer } from '../lib/env';
+import { startAutoBackup } from '../lib/cameraBackup';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Setup } from '../features/auth/Setup';
 import { Unlock } from '../features/auth/Unlock';
@@ -31,9 +34,11 @@ function LockGuard({ children }: { children: React.ReactNode }) {
     })();
     const stopSync = startBackgroundSync();
     const stopLive = startLiveShareSync();
+    const stopAuto = startAutoBackup();
     return () => {
       stopSync();
       stopLive();
+      stopAuto();
     };
   }, [phase]);
 
@@ -83,10 +88,15 @@ export function App() {
   const loc = useLocation();
   const mobile = useIsMobile();
 
+  const [connected, setConnected] = useState(hasServer());
+
   useEffect(() => {
+    if (!connected) return;
     void useSession.getState().boot();
     startAutoLock();
-  }, []);
+  }, [connected]);
+
+  if (!connected) return <ConnectServer onConnected={() => setConnected(true)} />;
 
   if (phase === 'boot') return <Splash />;
   if (phase === 'offline') {

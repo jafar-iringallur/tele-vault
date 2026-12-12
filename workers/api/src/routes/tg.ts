@@ -13,7 +13,7 @@ import { requireSetupSecret } from '../setup-secret';
  */
 export const tg = new Hono<AppEnv>();
 
-const API = 'https://api.telegram.org';
+const apiBase = (env: Env) => env.TG_API_BASE || 'https://api.telegram.org';
 const PART_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\d{1,4}\.tv$/;
 
 interface TgResponse<T> {
@@ -40,7 +40,7 @@ async function call<T>(
         };
   let res: Response;
   try {
-    res = await fetch(`${API}/bot${env.TG_BOT_TOKEN}/${method}`, init);
+    res = await fetch(`${apiBase(env)}/bot${env.TG_BOT_TOKEN}/${method}`, init);
   } catch {
     throw new ApiError(502, 'telegram_unreachable', 'Could not reach Telegram.');
   }
@@ -152,7 +152,7 @@ export async function proxyTgFile(env: Env, fileId: string, range?: string): Pro
   if (!info.file_path) throw new ApiError(502, 'telegram_error', 'Telegram returned no file path.');
   let up: Response;
   try {
-    up = await fetch(`${API}/file/bot${env.TG_BOT_TOKEN}/${info.file_path}`, {
+    up = await fetch(`${apiBase(env)}/file/bot${env.TG_BOT_TOKEN}/${info.file_path}`, {
       headers: range ? { Range: range } : {},
     });
   } catch {

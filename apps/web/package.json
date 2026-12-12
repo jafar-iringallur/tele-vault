@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/network": "^9.0.2",
     "@fontsource-variable/inter": "^5.3.1",
     "@televault/shared": "workspace:*",
     "hash-wasm": "^4.12.0",

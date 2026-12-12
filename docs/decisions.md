@@ -64,3 +64,18 @@ A link is `/s/<id>#<key>`. The key (after `#`) never reaches the server; it open
 
 - **HEIC:** most browsers cannot decode iPhone HEIC photos. A WASM decoder (`libheif-js`, about 2 MB) is loaded on first need and converts to JPEG in the browser, for thumbnails (on upload, and for old files through the existing backfill), the viewer, and share pages. Downloads still give the original HEIC. The chunk is excluded from the service worker precache and cached when first used.
 - **Uploads with the screen off:** a page is frozen when the screen sleeps, and the web has no reliable background upload that keeps keys in the page (Background Fetch is Android-only and would put keys in the service worker). So the app holds a Screen Wake Lock while transfers are queued or running (re-taken when the tab becomes visible again) and tells the user to keep TeleVault open. Unfinished uploads still resume on return. True background upload would need a native app.
+
+## 32. Android app (Capacitor) and camera backup
+
+- **Same UI, same repo.** `apps/android` wraps the web build in a Capacitor shell, so there is one copy of the encryption and upload code. Only the media listing is native (`CameraBackupPlugin`).
+- **Server address.** The app has no fixed backend: the first screen asks for the Worker URL (saved on the device). Share links are built from that URL, not the app's own origin.
+- **CORS.** The Worker now also allows the app's origin `https://localhost`, in addition to the optional `ALLOWED_ORIGIN`. The API uses bearer tokens, not cookies, so this adds no ambient authority.
+- **Camera backup.** Lists `DCIM/Camera` through MediaStore, streams each file from its content URI through the normal upload pipeline into a top-level "Camera backup" folder, and remembers handled media ids so nothing is sent twice. Duplicates are skipped silently. Settings: photos, videos, Wi-Fi only, and whether to include photos already on the phone.
+- **Optional `TG_API_BASE`.** Lets the Worker talk to a self-hosted Bot API server (or a test double) instead of api.telegram.org.
+
+## 33. Automatic camera backup on Android
+
+- **Trigger, not polling.** WorkManager watches MediaStore (`addContentUriTrigger`) and wakes the app only after a new photo or video appears. Constraints follow the settings: unmetered vs any network, charging only, battery not low. A 30 s settle delay batches bursts. The job re-queues itself after every wake.
+- **Same code, hidden page.** The woken job hands off to an expedited job that loads the bundled web app in a hidden WebView (`?bg=1`). The same TypeScript resumes the remembered device session (see "Keep me unlocked"), encrypts and uploads. Keys never leave the web layer; native code only lists media and serves content URIs (MediaStore only) to the page.
+- **Stands aside when the app is open** (the open app already backs up on resume); a re-check is queued for later.
+- **Limits.** If the 7-day device session has expired the job posts "Open TeleVault to unlock" instead of uploading. Android 14 "selected photos only" access is not supported. Plain-http servers work only in debug builds.
