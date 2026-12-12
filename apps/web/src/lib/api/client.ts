@@ -36,6 +36,7 @@ let bearer: string | null = null;
 export const setApiToken = (t: string | null) => {
   bearer = t;
 };
+export const getApiToken = (): string | null => bearer;
 
 async function request<T>(
   method: string,

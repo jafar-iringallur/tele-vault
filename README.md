@@ -146,8 +146,15 @@ The setup wizard has three short steps:
 3. **Recovery key.** Download it (or copy it), store it somewhere safe and offline, and tick the
    box to continue.
 
-After that, use the same URL on any device and sign in with the master password. On a phone, use
-"Add to Home Screen" to install it like an app.
+After that, use the same URL on any device and sign in with the master password. On a phone,
+TeleVault offers to install itself as an app the first time (on iPhone it shows the Share → Add to
+Home Screen steps); you can also do it later from Settings.
+
+**Staying unlocked.** The unlock screen has a "Keep me unlocked on this device" option (on by
+default). It lets a page refresh or reopening the app skip the password for up to 7 days of
+inactivity. Only the non-extractable master key handle is kept in the browser, and Lock, switching
+the option off or expiry deletes it. Turn it off on shared computers, then the vault locks after 15
+minutes of inactivity and on every refresh.
 
 Only one vault can exist per deployment. Once created, the setup endpoints refuse further requests.
 

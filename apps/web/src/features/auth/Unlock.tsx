@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../lib/session';
 import { AuthLayout as AuthCard } from './AuthLayout';
+import { KeepUnlocked } from '../../components/KeepUnlocked';
 
 export function Unlock() {
   const nav = useNavigate();
@@ -19,7 +20,7 @@ export function Unlock() {
     setBusy(true);
     setError('');
     try {
-      await useSession.getState().unlock(password);
+      await useSession.getState().unlock(password, useSession.getState().remember);
       setPassword('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not unlock.');
@@ -43,6 +44,7 @@ export function Unlock() {
           />
           <span>Master password</span>
         </label>
+        <KeepUnlocked />
         {error && <p className="error">{error}</p>}
         <div className="flex justify-end">
           <button className="btn btn-primary" type="submit" disabled={busy || !password}>

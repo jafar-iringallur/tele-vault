@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
 import { Icon, Logo } from '../../components/icons';
+import { KeepUnlocked } from '../../components/KeepUnlocked';
 import { ThemePicker } from '../../components/ThemePicker';
 import { formatBytes } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -124,6 +125,7 @@ export function DesktopShell() {
             <div className="mt-auto flex flex-col gap-3">
               <div className="px-1 text-xs font-medium text-faint uppercase">Appearance</div>
               <ThemePicker />
+              <KeepUnlocked />
               <button
                 className="btn btn-block"
                 onClick={() => {

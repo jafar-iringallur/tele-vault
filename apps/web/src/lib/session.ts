@@ -12,7 +12,16 @@ import {
 } from '@televault/shared';
 import { create } from 'zustand';
 import { resetStorage } from './telegram/storage';
-import { ApiHttpError, api, setApiToken } from './api/client';
+import { ApiHttpError, api, getApiToken, setApiToken } from './api/client';
+import {
+  REMEMBER_MS,
+  clearDeviceSession,
+  loadDeviceSession,
+  rememberPreference,
+  saveDeviceSession,
+  setRememberPreference,
+  touchDeviceSession,
+} from './deviceSession';
 import { deriveInWorker } from './crypto/kdf';
 
 export interface Keys {
@@ -29,7 +38,10 @@ interface SessionState {
   lastActivity: number;
   autoLockMinutes: number;
   boot: () => Promise<void>;
-  unlock: (password: string) => Promise<void>;
+  /** Keep this device unlocked across refreshes (see deviceSession.ts). */
+  remember: boolean;
+  setRemember: (on: boolean) => void;
+  unlock: (password: string, remember?: boolean) => Promise<void>;
   /** After the setup wizard created the vault: go straight to unlocked with the fresh keys. */
   adoptNewVault: (v: VaultSetupMaterial) => Promise<void>;
   lock: () => void;
@@ -53,18 +65,46 @@ export const useSession = create<SessionState>((set) => ({
   phase: 'boot',
   keys: null,
   lastActivity: Date.now(),
-  autoLockMinutes: 15,
+  autoLockMinutes: rememberPreference() ? REMEMBER_MS / 60_000 : 15,
+  remember: rememberPreference(),
+
+  setRemember(on) {
+    setRememberPreference(on);
+    set({ remember: on, autoLockMinutes: on ? REMEMBER_MS / 60_000 : 15 });
+    const { keys, phase } = useSession.getState();
+    if (!on) void clearDeviceSession();
+    else if (phase === 'unlocked' && keys && getApiToken())
+      void saveDeviceSession(keys.mk, getApiToken()!);
+  },
 
   async boot() {
     try {
       const p = await api.params();
-      set({ phase: p.initialized ? 'locked' : 'uninitialized' });
+      if (!p.initialized) return set({ phase: 'uninitialized' });
+      // Resume a remembered session (refresh, reopened PWA) without the password.
+      const saved = rememberPreference() ? await loadDeviceSession() : null;
+      if (saved) {
+        setApiToken(saved.token);
+        try {
+          await api.keys(); // proves the token is still accepted by the server
+          return set({
+            phase: 'unlocked',
+            keys: await keysFrom(saved.mk),
+            lastActivity: Date.now(),
+          });
+        } catch (e) {
+          setApiToken(null);
+          if (e instanceof ApiHttpError && e.status === 401) await clearDeviceSession();
+          else return set({ phase: 'offline' });
+        }
+      }
+      set({ phase: 'locked' });
     } catch {
       set({ phase: 'offline' });
     }
   },
 
-  async unlock(password) {
+  async unlock(password, remember = rememberPreference()) {
     const p = await api.params();
     if (!p.initialized) throw new Error('No vault yet.');
     const pdk = await deriveInWorker(password, fromB64u(p.kdfSalt), p.kdfParams as KdfParams);
@@ -72,11 +112,16 @@ export const useSession = create<SessionState>((set) => ({
     try {
       const k = await api.keys();
       const mk = await unwrapMasterKeyWithPassword(pdk, fromB64u(k.mkWrappedPdk));
+      setRememberPreference(remember);
       set({
         phase: 'unlocked',
         keys: await keysFrom(mk),
         lastActivity: Date.now(),
+        remember,
+        autoLockMinutes: remember ? REMEMBER_MS / 60_000 : 15,
       });
+      if (remember) await saveDeviceSession(mk, getApiToken()!);
+      else await clearDeviceSession();
     } catch (e) {
       setApiToken(null);
       if (e instanceof CryptoError || (e instanceof ApiHttpError && e.status === 401)) {
@@ -92,10 +137,12 @@ export const useSession = create<SessionState>((set) => ({
   async adoptNewVault(v) {
     setApiToken(toB64u(v.authToken));
     set({ phase: 'unlocked', keys: await keysFrom(v.mk), lastActivity: Date.now() });
+    if (rememberPreference()) await saveDeviceSession(v.mk, toB64u(v.authToken));
   },
 
   lock() {
     setApiToken(null);
+    void clearDeviceSession();
     set({ phase: 'locked', keys: null });
     resetStorage();
     lockListeners.forEach((fn) => fn());
@@ -109,7 +156,10 @@ export const useSession = create<SessionState>((set) => ({
 /** Auto-lock after inactivity. Call once at startup. */
 export function startAutoLock(): void {
   const bump = () => {
-    if (useSession.getState().phase === 'unlocked') useSession.getState().touch();
+    if (useSession.getState().phase === 'unlocked') {
+      useSession.getState().touch();
+      void touchDeviceSession();
+    }
   };
   for (const ev of ['pointerdown', 'keydown', 'touchstart'])
     window.addEventListener(ev, bump, { passive: true });

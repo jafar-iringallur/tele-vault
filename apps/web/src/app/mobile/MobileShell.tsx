@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { NavLink, Outlet, useMatch } from 'react-router-dom';
 import { askText } from '../../components/dialogs';
 import { Icon, type IconName } from '../../components/icons';
+import { InstallSheet } from '../../components/InstallSheet';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { createFolder } from '../../lib/drive/actions';
 import { enqueueUploads } from '../../lib/transfers';
@@ -91,6 +92,7 @@ export function MobileShell() {
           <SheetItem icon="newFolder" label="New folder" onClick={() => void newFolder()} />
         </Sheet>
       )}
+      <InstallSheet />
     </div>
   );
 }

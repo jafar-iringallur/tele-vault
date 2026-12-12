@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { FileIcon, Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
+import { InstallSheet } from '../../components/InstallSheet';
+import { useInstallMode } from '../../lib/install';
+import { KeepUnlocked } from '../../components/KeepUnlocked';
 import { ThemePicker } from '../../components/ThemePicker';
 import { formatBytes, formatModified } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -120,6 +123,8 @@ function Row({
 
 export function MobileSettings() {
   const usage = useUsage();
+  const canInstall = useInstallMode() !== null;
+  const [installOpen, setInstallOpen] = useState(false);
   return (
     <div className="flex h-full flex-col">
       <header className="safe-top flex-none">
@@ -139,17 +144,29 @@ export function MobileSettings() {
           <h2 className="mb-3 text-sm font-semibold text-sub">Appearance</h2>
           <ThemePicker />
         </section>
+        {canInstall && (
+          <section className="rounded-3xl bg-paper2 p-4">
+            <h2 className="mb-1 text-sm font-semibold text-sub">App</h2>
+            <button className="btn btn-block" onClick={() => setInstallOpen(true)}>
+              <Icon name="add" size={20} /> Install TeleVault
+            </button>
+          </section>
+        )}
         <section className="rounded-3xl bg-paper2 p-4">
           <h2 className="mb-1 text-sm font-semibold text-sub">Security</h2>
           <p className="mb-3 text-sm text-sub">
-            Your vault locks itself after 15 minutes of inactivity. Files are encrypted with your
-            master password on this device; Telegram only holds ciphertext.
+            Files are encrypted with your master password on this device; Telegram only holds
+            ciphertext.
           </p>
+          <div className="mb-3">
+            <KeepUnlocked />
+          </div>
           <button className="btn btn-block" onClick={() => useSession.getState().lock()}>
             <Icon name="lock" size={20} /> Lock vault now
           </button>
         </section>
       </div>
+      <InstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
     </div>
   );
 }

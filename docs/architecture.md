@@ -31,8 +31,12 @@ file key (FK)          ─▶ random per file, stored wrapped by MK
 ```
 
 Changing the master password re-wraps MK; files are not re-encrypted. Keys are imported into
-WebCrypto as non-extractable and live only in memory; locking the vault (or 15 minutes of
-inactivity) discards them.
+WebCrypto as non-extractable. By default they also persist across page loads as opaque IndexedDB
+CryptoKey handles ("Keep me unlocked on this device", up to 7 days idle, see
+`apps/web/src/lib/deviceSession.ts`); script on the page can use them but can never read the key
+bytes, and the API token is stored encrypted under them. Locking, turning the option off or expiry
+deletes the record. With the option off, keys live only in memory and are discarded after 15
+minutes of inactivity or a refresh.
 
 ## File format v1
 
