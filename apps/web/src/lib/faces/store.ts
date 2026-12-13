@@ -244,8 +244,11 @@ export function rebuildPeople(): void {
     if (fileIds.length === 0 || (!person?.name && fileIds.length < 2)) continue;
     let cover = person?.cover ? g.faces.find((f) => f.faceID === person.cover) : undefined;
     if (!cover) {
+      // The best face among the person's most recent photos, so the cover looks like them now.
       let bestQ = -1;
+      const recent = new Set(fileIds.slice(0, 12));
       for (const f of g.faces) {
+        if (!recent.has(f.fileId)) continue;
         const face = faceById.get(f.faceID);
         const q = face ? quality(face) : 0;
         if (q > bestQ) {
@@ -331,7 +334,7 @@ export async function removeFace(v: PersonView, faceID: string): Promise<void> {
 // ---- scanning --------------------------------------------------------------------------------
 
 /** Downloading originals is for Wi-Fi: on mobile data the scan waits instead of using it up. */
-async function onUnmeteredNetwork(): Promise<boolean> {
+export async function onUnmeteredNetwork(): Promise<boolean> {
   if (!isNativeApp) {
     const c = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } })
       .connection;

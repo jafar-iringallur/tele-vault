@@ -16,12 +16,12 @@ export interface NameDate {
 
 /**
  * Reads a date out of names such as 20250927_125022.jpg, IMG_20250927_125022.jpg,
- * PXL_20250927_125022123.jpg, Screenshot_2025-09-27-12-50-22.png or IMG-20250919-WA0019.jpg.
+ * PXL_20250927_125022123.jpg, IMG20240410105730.jpg, Screenshot_2025-09-27-12-50-22.png or IMG-20250919-WA0019.jpg.
  * Names like IMG_2063.jpg carry no date and give null.
  */
 export function dateFromName(name: string): NameDate | null {
   const n = name.replace(/\.[^.]+$/, '');
-  let m = /(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]+(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/.exec(n);
+  let m = /(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]*(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/.exec(n);
   if (m) {
     const t = valid(+m[1]!, +m[2]!, +m[3]!, +m[4]!, +m[5]!, +m[6]!);
     if (t !== null) return { time: t, hasTime: true };

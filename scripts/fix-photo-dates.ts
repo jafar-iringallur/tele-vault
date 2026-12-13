@@ -11,7 +11,6 @@
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 import {
   decryptField,
   deriveMetaKey,
@@ -38,35 +37,55 @@ function d1<T>(sql: string): T[] {
 
 const hex = (h: string) => Uint8Array.from(h.match(/../g)!.map((b) => parseInt(b, 16)));
 
+/** Reads a line without showing it. */
 async function ask(q: string): Promise<string> {
   if (process.env.TV_PASSWORD) return process.env.TV_PASSWORD;
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  // Do not echo the password.
-  (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = () => undefined;
+  const stdin = process.stdin;
+  if (!stdin.isTTY) throw new Error('Run this in a terminal, or set TV_PASSWORD.');
   process.stdout.write(q);
-  return new Promise((resolve) =>
-    rl.question('', (a) => {
-      rl.close();
-      process.stdout.write('\n');
-      resolve(a);
-    }),
-  );
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding('utf8');
+  return new Promise((resolve, reject) => {
+    let buf = '';
+    const onData = (chunk: string) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') {
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdin.off('data', onData);
+          process.stdout.write('\n');
+          return resolve(buf);
+        }
+        if (ch === '\u0003') {
+          stdin.setRawMode(false);
+          return reject(new Error('Cancelled.'));
+        }
+        if (ch === '\u007f' || ch === '\b') buf = buf.slice(0, -1);
+        else buf += ch;
+      }
+    };
+    stdin.on('data', onData);
+  });
 }
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
 async function main() {
+  const password = await ask('Master password: ');
+  console.log('Reading your vault…');
   const [v] = d1<{ s: string; p: string; w: string }>(
     'SELECT hex(kdf_salt) AS s, kdf_params AS p, hex(mk_wrapped_pdk) AS w FROM vault WHERE id = 1',
   );
   if (!v) throw new Error('No vault found in the remote database.');
-  const password = await ask('Master password: ');
+  console.log('Checking the password (takes a few seconds)…');
   const pdk = await derivePasswordSecret(password, hex(v.s), JSON.parse(v.p) as KdfParams);
   const mk = await unwrapMasterKeyWithPassword(pdk, hex(v.w)).catch(() => {
     throw new Error('Wrong password.');
   });
   const meta = await deriveMetaKey(mk);
 
+  console.log('Reading the file list…');
   const rows = d1<{ id: string; name_enc: string; sort_time: number }>(
     "SELECT id, name_enc, sort_time FROM files WHERE deleted = 0 AND kind IN ('image', 'video')",
   );

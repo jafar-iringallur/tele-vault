@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { askText } from '../../components/dialogs';
 import { Icon } from '../../components/icons';
@@ -10,6 +10,7 @@ import {
   mergePeople,
   removeFace,
   renamePerson,
+  setCover,
   useFaces,
   type PersonView,
 } from '../../lib/faces/store';
@@ -20,6 +21,9 @@ import { FaceCrop } from './FaceCrop';
 import { FacesSettings, FacesStatus } from './FacesSettings';
 
 const label = (p: PersonView) => p.name || 'Unnamed';
+
+/** Where the People list was scrolled to, so coming back from a person lands in the same place. */
+let listScroll = 0;
 
 function PersonCard({ p, onOpen }: { p: PersonView; onOpen: () => void }) {
   return (
@@ -38,10 +42,19 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
   const archivedCount = people.filter((p) => p.hidden).length;
+  const scroller = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
   // Searching looks through archived people too, so nobody is out of reach.
   const shown = people.filter((p) =>
     query ? label(p).toLowerCase().includes(query) || p.name.toLowerCase().includes(query) : !p.hidden,
   );
+
+  // The list fills in after the first paint; put the scroll back once there is something to scroll.
+  useLayoutEffect(() => {
+    if (restored.current || shown.length === 0 || !scroller.current) return;
+    restored.current = true;
+    scroller.current.scrollTop = listScroll;
+  }, [shown.length]);
 
   return (
     <div className="flex h-full flex-col">
@@ -69,7 +82,13 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
           </div>
         )}
       </header>
-      <div className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          if (restored.current) listScroll = e.currentTarget.scrollTop;
+        }}
+        className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}
+      >
         {enabled && <FacesStatus />}
         {!enabled ? (
           <div className="pt-4">
@@ -213,6 +232,22 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
                 <Icon name="close" />
               </button>
               <span className="flex-1 text-lg font-semibold">{sel.size} selected</span>
+              {sel.size === 1 && (
+                <button
+                  className="btn btn-text text-accent"
+                  onClick={() => {
+                    const face = person.faces.find((f) => sel.has(f.fileId));
+                    setSel(new Set());
+                    if (!face) return;
+                    void setCover(person, face.faceID).then((id) => {
+                      toast('Cover photo changed.');
+                      if (id !== person.key) navigate(`/people/${id}`, { replace: true });
+                    });
+                  }}
+                >
+                  Use as cover
+                </button>
+              )}
               <button
                 className="btn btn-text text-accent"
                 onClick={() => {
@@ -260,6 +295,14 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
       {menu && (
         <Sheet title={label(person)} onClose={() => setMenu(false)}>
           <SheetItem icon="edit" label="Name or rename" onClick={() => void rename()} />
+          <SheetItem
+            icon="photos"
+            label="Choose cover photo"
+            onClick={() => {
+              setMenu(false);
+              toast('Press and hold a photo, then tap "Use as cover".');
+            }}
+          />
           <SheetItem
             icon="people"
             label="Same person as…"

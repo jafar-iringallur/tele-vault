@@ -11,6 +11,7 @@ describe('dateFromName', () => {
     expect(ymdhms(dateFromName('20250927_125022.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
     expect(ymdhms(dateFromName('IMG_20250927_125022.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
     expect(ymdhms(dateFromName('PXL_20250927_125022123.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
+    expect(ymdhms(dateFromName('IMG20240410105730.jpg')!.time)).toEqual([2024, 4, 10, 10, 57, 30]);
     expect(ymdhms(dateFromName('Screenshot_2025-09-27-12-50-22.png')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
   });
   it('reads a day-only WhatsApp name', () => {
@@ -22,6 +23,7 @@ describe('dateFromName', () => {
     expect(dateFromName('IMG_2063.jpg')).toBeNull();
     expect(dateFromName('photo 12345678.jpg')).toBeNull();
     expect(dateFromName('20251399_000000.jpg')).toBeNull();
+    expect(dateFromName('12345678901234.jpg')).toBeNull();
   });
 });
 

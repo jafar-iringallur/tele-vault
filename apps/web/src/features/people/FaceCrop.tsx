@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useDrive } from '../../lib/drive/store';
+import { sharpCrop } from '../../lib/faces/crops';
 import { faceOf } from '../../lib/faces/store';
 import { requestThumb } from '../../lib/preview';
 
-/** A round crop of one face, cut from the photo's thumbnail (nothing extra is stored). */
+/** A round crop of one face: cut from the thumbnail at first, swapped for a sharp one when it is ready. */
 export function FaceCrop({
   fileId,
   faceID,
@@ -15,6 +16,15 @@ export function FaceCrop({
 }) {
   const file = useDrive((s) => s.files[fileId]);
   const [url, setUrl] = useState<string | null>(null);
+  const [sharp, setSharp] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSharp(null);
+    void sharpCrop(faceID).then((u) => live && setSharp(u));
+    return () => {
+      live = false;
+    };
+  }, [faceID]);
   useEffect(() => {
     if (!file) return;
     return requestThumb(file, setUrl);
@@ -40,7 +50,11 @@ export function FaceCrop({
   }
   return (
     <div className={`relative aspect-square overflow-hidden rounded-full bg-fill ${className}`}>
-      {url && style && <img src={url} alt="" draggable={false} style={style} />}
+      {sharp ? (
+        <img src={sharp} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+      ) : (
+        url && style && <img src={url} alt="" draggable={false} style={style} />
+      )}
     </div>
   );
 }
