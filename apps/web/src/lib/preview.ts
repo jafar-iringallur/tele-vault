@@ -40,17 +40,6 @@ export async function readBlob(
   return file.kind === 'image' ? displayable(blob, mimeOf(file), file.name) : blob;
 }
 
-/** The decrypted grid thumbnail of an image, or null when there is none (never generates one). */
-export async function getThumbBlob(file: DFile): Promise<Blob | null> {
-  const { meta } = requireKeys();
-  let sealed = (await cache.getThumbs([file.id]))[file.id];
-  if (!sealed) {
-    sealed = (await api.getThumbs([file.id])).thumbs[file.id];
-    if (sealed) await cache.putThumbs({ [file.id]: sealed });
-  }
-  return sealed ? openThumb(meta, sealed, file.id) : null;
-}
-
 // ---- full-size previews ---------------------------------------------------------------------
 
 interface Entry {

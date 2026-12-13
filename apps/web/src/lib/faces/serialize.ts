@@ -21,6 +21,7 @@ export function packIndex(ix: FaceIndex): Uint8Array {
     v: ix.version,
     w: ix.width,
     h: ix.height,
+    s: ix.full ? 1 : undefined,
     f: ix.faces.map((f) => [
       f.faceID,
       [r4(f.box.x), r4(f.box.y), r4(f.box.width), r4(f.box.height)],
@@ -38,6 +39,7 @@ export function unpackIndex(bytes: Uint8Array, fileId: string): FaceIndex {
     v: number;
     w: number;
     h: number;
+    s?: number;
     f: [string, number[], number[], number, number, string][];
   };
   const faces: Face[] = j.f.map(([faceID, b, l, score, blur, e]) => {
@@ -51,7 +53,7 @@ export function unpackIndex(bytes: Uint8Array, fileId: string): FaceIndex {
       embedding: fromInt16(new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))),
     };
   });
-  return { fileId, version: j.v ?? FACE_INDEX_VERSION, width: j.w, height: j.h, faces };
+  return { fileId, version: j.v ?? FACE_INDEX_VERSION, width: j.w, height: j.h, full: j.s === 1, faces };
 }
 
 /** A person the user named (or merged). Synced, sealed. Face ids tie it to the local clusters. */

@@ -5,9 +5,10 @@ import { api } from '../api/client';
 import { isNativeApp } from '../env';
 import { cache, type FaceRowRec } from '../cache/db';
 import { useDrive, type DFile } from '../drive/store';
-import { getThumbBlob, readBlob } from '../preview';
+import { readBlob } from '../preview';
 import { onLock, requireKeys } from '../session';
 import { clusterFaces, type Cluster } from './cluster';
+import { iou } from './math';
 import { FaceRunner } from './runner';
 import { packIndex, packPerson, unpackIndex, unpackPerson, type Person } from './serialize';
 import { FACE_INDEX_VERSION, type Face, type FaceIndex } from './types';
@@ -16,8 +17,6 @@ import { FACE_INDEX_VERSION, type Face, type FaceIndex } from './types';
 
 interface Settings {
   enabled: boolean;
-  /** Scan the original photos (slower, finds smaller faces) instead of the grid thumbnails. */
-  originals: boolean;
 }
 const KEY = 'tv.faces';
 /** What the user explicitly chose; anything not chosen follows the defaults below. */
@@ -28,8 +27,7 @@ const readRaw = (): Partial<Settings> => {
     return {};
   }
 };
-/** Full-size photos are the default: faces in a 480 px thumbnail are often too small to match. */
-const readSettings = (): Settings => ({ enabled: false, originals: true, ...readRaw() });
+const readSettings = (): Settings => ({ enabled: readRaw().enabled === true });
 
 // ---- types shown to the UI -------------------------------------------------------------------
 
@@ -92,6 +90,7 @@ function ingestRow(r: FaceRowRec, bytes: Uint8Array) {
   if (r.kind === 'index') {
     const ix = unpackIndex(bytes, r.id);
     if (ix.version !== FACE_INDEX_VERSION) return false;
+    for (const f of indexes.get(r.id)?.faces ?? []) faceById.delete(f.faceID);
     indexes.set(r.id, ix);
     for (const f of ix.faces) faceById.set(f.faceID, f);
   } else {
@@ -345,23 +344,72 @@ async function onUnmeteredNetwork(): Promise<boolean> {
   }
 }
 
-async function sourceBlob(file: DFile, originals: boolean): Promise<Blob | null> {
-  if (originals && file.sizePlain <= 25_000_000) return readBlob(file);
-  const t = await getThumbBlob(file).catch(() => null);
-  if (t) return t;
-  return file.sizePlain <= 15_000_000 ? readBlob(file) : null;
-}
+/** Faces are only ever read from the full-size photo: a 480 px preview is too coarse to tell people apart. */
+const MAX_ORIGINAL = 40_000_000;
+
+/** Results from the old preview-based scan (small photo, no `full` mark) are scanned again. */
+const fromPreview = (ix: FaceIndex) => !ix.full && Math.max(ix.width, ix.height) <= 512;
 
 function todo(): DFile[] {
   const out: DFile[] = [];
-  for (const f of Object.values(useDrive.getState().files))
-    if (f.kind === 'image' && !indexes.has(f.id) && !failed.has(f.id) && visibleFile(f.id)) out.push(f);
-  return out.sort((a, b) => b.sortTime - a.sortTime);
+  for (const f of Object.values(useDrive.getState().files)) {
+    if (f.kind !== 'image' || failed.has(f.id) || !visibleFile(f.id)) continue;
+    const ix = indexes.get(f.id);
+    if (!ix || fromPreview(ix)) out.push(f);
+  }
+  // Photos with no result yet first, then the old preview-based ones; newest first within each.
+  return out.sort(
+    (a, b) =>
+      Number(indexes.has(a.id)) - Number(indexes.has(b.id)) || b.sortTime - a.sortTime,
+  );
+}
+
+/**
+ * Stores a photo's new result. If it replaces an older one, the old faces leave the groups and
+ * any person that pointed at them is moved to the matching new face, so names survive a rescan.
+ */
+async function install(ix: FaceIndex): Promise<void> {
+  const old = indexes.get(ix.fileId);
+  if (old) {
+    const moved = new Map<string, string>();
+    for (const o of old.faces) {
+      faceById.delete(o.faceID);
+      let best = 0.3;
+      for (const n of ix.faces) {
+        const v = iou(o.box, n.box);
+        if (v > best) {
+          best = v;
+          moved.set(o.faceID, n.faceID);
+        }
+      }
+    }
+    const map = (ids: string[]) =>
+      [...new Set(ids.flatMap((f) => (fileOf(f) !== ix.fileId ? [f] : moved.has(f) ? [moved.get(f)!] : [])))];
+    for (const p of [...persons.values()]) {
+      const mentions = (ids: string[]) => ids.some((f) => fileOf(f) === ix.fileId);
+      if (!mentions(p.faceIDs) && !mentions(p.rejected) && !(p.cover && fileOf(p.cover) === ix.fileId)) continue;
+      const np: Person = {
+        ...p,
+        faceIDs: map(p.faceIDs),
+        rejected: map(p.rejected),
+        cover: p.cover && fileOf(p.cover) === ix.fileId ? (moved.get(p.cover) ?? null) : p.cover,
+      };
+      persons.set(p.id, np);
+      await saveRow({ id: p.id, kind: 'person', data: await sealRow(p.id, packPerson(np)), deleted: false, dirty: 1 });
+    }
+  }
+  indexes.set(ix.fileId, ix);
+  for (const f of ix.faces) faceById.set(f.faceID, f);
+  await saveRow({ id: ix.fileId, kind: 'index', data: await sealRow(ix.fileId, packIndex(ix)), deleted: false, dirty: 1 });
 }
 
 /** Puts every face that is not in a group yet into one (this device's own groups). */
 async function clusterPass() {
   const time = (id: string) => useDrive.getState().files[id]?.sortTime ?? 0;
+  // Faces that no longer exist (a photo was scanned again) leave their groups.
+  clusters = clusters
+    .map((c) => ({ ...c, faceIDs: c.faceIDs.filter((f) => faceById.has(f)) }))
+    .filter((c) => c.faceIDs.length > 0);
   const res = await clusterFaces([...indexes.values()], clusters, time);
   clusters = res.clusters;
   await saveClusters();
@@ -371,7 +419,8 @@ async function clusterPass() {
 async function scanLoop(my: number) {
   const alive = () => run === my && useFaces.getState().enabled;
   const queue = todo();
-  set({ total: indexes.size + queue.length, scanned: indexes.size });
+  const done = [...indexes.values()].filter((ix) => !fromPreview(ix)).length;
+  set({ total: done + queue.length, scanned: done });
   if (queue.length === 0) return set({ phase: 'idle' });
   runner ??= new FaceRunner();
   set({ phase: 'models', modelProgress: 0 });
@@ -386,22 +435,28 @@ async function scanLoop(my: number) {
   let n = 0;
   for (const file of queue) {
     if (!alive()) return;
-    if (useFaces.getState().originals && n++ % 20 === 0 && !(await onUnmeteredNetwork())) {
+    if (file.sizePlain > MAX_ORIGINAL) {
+      failed.add(file.id);
+      continue;
+    }
+    if (n++ % 10 === 0 && !(await onUnmeteredNetwork())) {
       await flush();
       return set({ phase: 'waiting' }); // tried again by the next 5-minute check
     }
     if (useFaces.getState().phase !== 'scanning') set({ phase: 'scanning' });
+    let blob: Blob;
     try {
-      const blob = await sourceBlob(file, useFaces.getState().originals);
-      if (!blob) {
-        failed.add(file.id);
-        continue;
-      }
-      const ix = await runner.index(file.id, blob);
+      blob = await readBlob(file);
+    } catch {
+      // Could not download it (offline, interrupted): leave it for the next round, not forever.
+      await flush();
+      return set({ phase: 'waiting' });
+    }
+    if (!alive()) return;
+    try {
+      const ix = { ...(await runner.index(file.id, blob)), full: true };
       if (!alive()) return;
-      indexes.set(file.id, ix);
-      for (const f of ix.faces) faceById.set(f.faceID, f);
-      await saveRow({ id: file.id, kind: 'index', data: await sealRow(file.id, packIndex(ix)), deleted: false, dirty: 1 });
+      await install(ix);
       pending++;
       set((s) => ({ scanned: s.scanned + 1 }));
       if (pending >= 20) {
@@ -430,11 +485,9 @@ export async function scanUploaded(fileId: string, file: Blob): Promise<void> {
   try {
     runner ??= new FaceRunner();
     await runner.start();
-    const ix = await runner.index(fileId, file);
+    const ix = { ...(await runner.index(fileId, file)), full: true };
     if (indexes.has(fileId) || !useFaces.getState().enabled) return;
-    indexes.set(fileId, ix);
-    for (const f of ix.faces) faceById.set(f.faceID, f);
-    await saveRow({ id: fileId, kind: 'index', data: await sealRow(fileId, packIndex(ix)), deleted: false, dirty: 1 });
+    await install(ix);
     await clusterPass();
     void push().catch(() => undefined);
   } catch {
@@ -475,11 +528,6 @@ export function setFacesEnabled(enabled: boolean): void {
     runner = null;
     set({ phase: 'off' });
   }
-}
-
-export function setScanOriginals(originals: boolean): void {
-  localStorage.setItem(KEY, JSON.stringify({ ...readRaw(), originals }));
-  set({ originals });
 }
 
 /** Deletes every face result, here and on the server. The photos themselves are untouched. */

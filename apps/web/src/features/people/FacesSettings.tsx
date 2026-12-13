@@ -3,7 +3,6 @@ import { MODEL_TOTAL_BYTES } from '../../lib/faces/models';
 import {
   resetFaces,
   setFacesEnabled,
-  setScanOriginals,
   startFaces,
   useFaces,
 } from '../../lib/faces/store';
@@ -14,7 +13,7 @@ export function FacesStatus() {
   if (!enabled) return null;
   let text = '';
   if (phase === 'models') text = `Downloading the face models… ${Math.round(modelProgress * 100)}%`;
-  else if (phase === 'waiting') text = `Waiting for Wi-Fi to scan full-size photos… ${scanned} of ${total} done`;
+  else if (phase === 'waiting') text = `Waiting for Wi-Fi to scan the rest… ${scanned} of ${total} done`;
   else if (phase === 'scanning') text = `Finding people… ${scanned} of ${total} photos`;
   else if (phase === 'idle' && total > 0) text = `${scanned} photos scanned`;
   if (phase === 'error')
@@ -42,7 +41,7 @@ export function FacesStatus() {
 
 /** Turn people recognition on or off, and clear what it learned. Used on every screen size. */
 export function FacesSettings() {
-  const { enabled, originals } = useFaces();
+  const { enabled } = useFaces();
   const setToast = useDrive((s) => s.setToast);
   return (
     <section className="rounded-3xl bg-paper2 p-4">
@@ -63,22 +62,11 @@ export function FacesSettings() {
       </label>
       {enabled ? (
         <>
-          <label className="mt-1 flex cursor-pointer items-center gap-3 py-1">
-            <input
-              type="checkbox"
-              className="size-5 accent-[var(--accent)]"
-              checked={originals}
-              onChange={(e) => setScanOriginals(e.target.checked)}
-            />
-            <span className="text-[15px]">
-              Scan full-size photos
-              <span className="block text-xs text-sub">
-                Finds small faces much more reliably. New uploads are scanned on the spot; older
-                photos are downloaded for it, on Wi-Fi only. Turn off to scan the small previews
-                instead (faster, less accurate).
-              </span>
-            </span>
-          </label>
+          <p className="mt-1 text-xs text-sub">
+            Photos are scanned at full size, never from their small previews: new uploads on the
+            spot, older ones downloaded on Wi-Fi only. Anything that cannot be fetched now is left
+            for later.
+          </p>
           <div className="mt-3">
             <FacesStatus />
           </div>
