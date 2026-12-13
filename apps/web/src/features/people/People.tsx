@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { askText } from '../../components/dialogs';
+import { askConfirm, askText } from '../../components/dialogs';
 import { Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { FileTile } from '../../components/Tiles';
@@ -9,6 +9,7 @@ import {
   hidePerson,
   mergePeople,
   removeFace,
+  rescanPerson,
   renamePerson,
   setCover,
   useFaces,
@@ -177,6 +178,34 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
     [person, files],
   );
   const toast = useDrive((s) => s.setToast);
+  const [rescan, setRescan] = useState<[number, number] | null>(null);
+  const stopRescan = useRef(false);
+
+  const startRescan = async () => {
+    if (!person) return;
+    setMenu(false);
+    const ok = await askConfirm({
+      title: 'Scan this person again?',
+      message: `Scans ${person.fileIds.length} photos again from the full-size originals (they are downloaded) and regroups the faces. Faces that match someone else move to that person. Your name and cover are kept.`,
+      confirm: 'Scan again',
+    });
+    if (!ok) return;
+    stopRescan.current = false;
+    setRescan([0, person.fileIds.length]);
+    try {
+      const r = await rescanPerson(person, (d, t) => setRescan([d, t]), stopRescan);
+      toast(
+        `Scanned ${r.photos} photos again` +
+          (r.moved > 0 ? `; ${r.moved} faces moved to other people.` : '.') +
+          (r.skipped > 0 ? ` ${r.skipped} could not be read.` : ''),
+      );
+      if (r.key && r.key !== person.key) navigate(`/people/${r.key}`, { replace: true });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not scan again.');
+    } finally {
+      setRescan(null);
+    }
+  };
 
   if (!person)
     return (
@@ -275,6 +304,16 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
           )}
         </div>
       </header>
+      {rescan && (
+        <div className="flex flex-none items-center gap-3 px-4 pb-2 text-sm text-sub">
+          <span className="flex-1">
+            Scanning again… {rescan[0]} of {rescan[1]}
+          </span>
+          <button className="btn btn-text" onClick={() => (stopRescan.current = true)}>
+            Stop
+          </button>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-auto pb-28">
         <div className="grid grid-cols-3 gap-0.5 md:grid-cols-5 lg:grid-cols-6">
           {photos.map((f) => (
@@ -295,6 +334,11 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
       {menu && (
         <Sheet title={label(person)} onClose={() => setMenu(false)}>
           <SheetItem icon="edit" label="Name or rename" onClick={() => void rename()} />
+          <SheetItem
+            icon="replay"
+            label="Scan this person again"
+            onClick={() => void startRescan()}
+          />
           <SheetItem
             icon="photos"
             label="Choose cover photo"

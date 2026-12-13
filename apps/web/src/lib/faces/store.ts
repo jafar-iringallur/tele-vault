@@ -475,6 +475,60 @@ async function scanLoop(my: number) {
   if (alive()) set({ phase: 'idle' });
 }
 
+export interface RescanResult {
+  photos: number;
+  skipped: number;
+  /** Faces that, once scanned again, matched another person and moved there. */
+  moved: number;
+  /** The key of the person the rescanned faces mostly belong to now. */
+  key: string | null;
+}
+
+/**
+ * Scans every photo of one person again, from the full-size original, and regroups the faces:
+ * faces that now match somebody else join that person.
+ */
+export async function rescanPerson(
+  v: PersonView,
+  onProgress: (done: number, total: number) => void,
+  stop: { current: boolean },
+): Promise<RescanResult> {
+  const files = v.fileIds
+    .map((id) => visibleFile(id))
+    .filter((f): f is DFile => !!f && f.kind === 'image');
+  runner ??= new FaceRunner();
+  await runner.start();
+  const mine = new Set<string>();
+  let skipped = 0;
+  onProgress(0, files.length);
+  for (let i = 0; i < files.length && !stop.current; i++) {
+    const file = files[i]!;
+    try {
+      if (file.sizePlain > MAX_ORIGINAL) throw new Error('too large');
+      const ix = { ...(await runner.index(file.id, await readBlob(file))), full: true };
+      await install(ix);
+      for (const f of ix.faces) mine.add(f.faceID);
+    } catch {
+      skipped++;
+    }
+    onProgress(i + 1, files.length);
+  }
+  await clusterPass();
+  void push().catch(() => undefined);
+  const tally = new Map<string, number>();
+  for (const p of useFaces.getState().people)
+    for (const f of p.faces) if (mine.has(f.faceID)) tally.set(p.key, (tally.get(p.key) ?? 0) + 1);
+  let key: string | null = v.personId && tally.has(v.personId) ? v.personId : null;
+  if (!key) for (const [k, n] of tally) if (n > (tally.get(key ?? '') ?? 0)) key = k;
+  const total = [...tally.values()].reduce((a, b) => a + b, 0);
+  return {
+    photos: files.length - skipped,
+    skipped,
+    moved: total - (key ? (tally.get(key) ?? 0) : 0),
+    key,
+  };
+}
+
 let loaded = false;
 
 /**
