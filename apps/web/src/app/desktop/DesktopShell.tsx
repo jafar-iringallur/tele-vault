@@ -107,6 +107,7 @@ export function DesktopShell() {
             {(
               [
                 ['/f/root', 'photos', 'All files'],
+                ['/people', 'people', 'People'],
                 ['/starred', 'star', 'Starred'],
                 ['/shared', 'link', 'Shared links'],
                 ['/trash', 'trash', 'Trash'],

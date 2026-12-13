@@ -1,0 +1,16 @@
+TeleVault
+Copyright (c) 2026 TeleVault contributors
+Licensed under the GNU Affero General Public License v3.0 or later (see LICENSE).
+
+Releases up to and including v1.0.3 were published under the MIT License.
+
+Third-party works
+-----------------
+Ente Photos (https://github.com/ente-io/ente), AGPL-3.0
+  The face detection, alignment, embedding and clustering approach, and parts of
+  the pre- and post-processing code in apps/web/src/lib/faces, are derived from
+  Ente's photos ML code (web/packages/new/photos/services/ml and rust/crates/ml).
+
+Face models (downloaded on demand, not part of the source tree)
+  yolov5s_face_640_640_static_b1.onnx  - YOLOv5-face (deepcam-cn/yolov5-face), GPL-3.0
+  mobilefacenet_portable_static_b1.onnx - MobileFaceNet, as converted and published by Ente

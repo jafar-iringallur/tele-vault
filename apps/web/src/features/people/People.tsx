@@ -1,0 +1,242 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { askText } from '../../components/dialogs';
+import { Icon } from '../../components/icons';
+import { Sheet, SheetItem } from '../../components/Sheet';
+import { FileTile } from '../../components/Tiles';
+import { useDrive } from '../../lib/drive/store';
+import {
+  hidePerson,
+  mergePeople,
+  removeFace,
+  renamePerson,
+  useFaces,
+  type PersonView,
+} from '../../lib/faces/store';
+import { MobileViewer } from '../browser/MobileViewer';
+import { Preview } from '../browser/Preview';
+import { EmptyState } from '../browser/Trash';
+import { FaceCrop } from './FaceCrop';
+import { FacesSettings, FacesStatus } from './FacesSettings';
+
+const label = (p: PersonView) => p.name || 'Unnamed';
+
+function PersonCard({ p, onOpen }: { p: PersonView; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} className="flex flex-col items-center gap-1.5 text-center">
+      <FaceCrop fileId={p.cover.fileId} faceID={p.cover.faceID} className="w-full max-w-[120px]" />
+      <span className="w-full truncate text-sm font-medium">{label(p)}</span>
+      <span className="-mt-1 text-xs text-sub">{p.fileIds.length}</span>
+    </button>
+  );
+}
+
+/** The People tab: everyone the scan found, named people first. */
+export function PeopleScreen({ mobile }: { mobile: boolean }) {
+  const { enabled, people, phase } = useFaces();
+  const navigate = useNavigate();
+  const [showHidden, setShowHidden] = useState(false);
+  const shown = people.filter((p) => showHidden || !p.hidden);
+  const hiddenCount = people.length - people.filter((p) => !p.hidden).length;
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="safe-top flex-none">
+        <div className="flex h-14 items-center px-4">
+          <h1 className="text-[26px] font-bold tracking-tight">People</h1>
+        </div>
+      </header>
+      <div className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
+        {enabled && <FacesStatus />}
+        {!enabled ? (
+          <div className="pt-4">
+            <EmptyState icon="people" title="Find people in your photos">
+              Group your photos by who is in them, privately, on this device.
+            </EmptyState>
+            <FacesSettings />
+          </div>
+        ) : shown.length === 0 ? (
+          <EmptyState icon="people" title={phase === 'idle' ? 'No people yet' : 'Looking for faces…'}>
+            People appear here once a few photos of the same face are found.
+          </EmptyState>
+        ) : (
+          <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-4 sm:grid-cols-4 md:grid-cols-5">
+            {shown.map((p) => (
+              <PersonCard key={p.key} p={p} onOpen={() => navigate(`/people/${p.key}`)} />
+            ))}
+          </div>
+        )}
+        {enabled && hiddenCount > 0 && (
+          <button className="btn btn-text mt-4" onClick={() => setShowHidden((v) => !v)}>
+            {showHidden ? 'Hide hidden people' : `Show ${hiddenCount} hidden`}
+          </button>
+        )}
+        {enabled && (
+          <div className="mt-8">
+            <FacesSettings />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One person: their photos, with rename, merge, hide and "not this person". */
+export function PersonScreen({ mobile }: { mobile: boolean }) {
+  const { key } = useParams();
+  const navigate = useNavigate();
+  const people = useFaces((s) => s.people);
+  const files = useDrive((s) => s.files);
+  const person = people.find((p) => p.key === key);
+  const [menu, setMenu] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const photos = useMemo(
+    () => (person ? person.fileIds.map((id) => files[id]).filter((f) => !!f) : []),
+    [person, files],
+  );
+  const toast = useDrive((s) => s.setToast);
+
+  if (!person)
+    return (
+      <div className="flex h-full flex-col">
+        <button className="icon-btn m-2 safe-top" aria-label="Back" onClick={() => navigate('/people')}>
+          <Icon name="back" />
+        </button>
+        <EmptyState icon="people" title="Person not found">
+          They may have been merged with someone else.
+        </EmptyState>
+      </div>
+    );
+
+  const rename = async () => {
+    setMenu(false);
+    const name = await askText({
+      title: 'Name this person',
+      label: 'Name',
+      initial: person.name,
+      confirm: 'Save',
+    });
+    if (name === null) return;
+    const id = await renamePerson(person, name);
+    if (id !== person.key) navigate(`/people/${id}`, { replace: true });
+  };
+
+  const toggle = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const selecting = sel.size > 0;
+  const noop = () => toast('Open the photo from Files to change it.');
+  const viewerProps = {
+    files: photos,
+    id: open ?? '',
+    onChange: setOpen,
+    onClose: () => setOpen(null),
+    onRename: noop,
+    onMove: noop,
+    onShare: noop,
+  };
+
+  return (
+    <div className="relative flex h-full flex-col">
+      <header className="safe-top flex-none">
+        <div className="flex h-14 items-center gap-1 px-2">
+          {selecting ? (
+            <>
+              <button className="icon-btn" aria-label="Clear selection" onClick={() => setSel(new Set())}>
+                <Icon name="close" />
+              </button>
+              <span className="flex-1 text-lg font-semibold">{sel.size} selected</span>
+              <button
+                className="btn btn-text text-accent"
+                onClick={() => {
+                  void Promise.all(
+                    person.faces.filter((f) => sel.has(f.fileId)).map((f) => removeFace(person, f.faceID)),
+                  );
+                  setSel(new Set());
+                }}
+              >
+                Not {person.name || 'this person'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="icon-btn" aria-label="Back" onClick={() => navigate('/people')}>
+                <Icon name="back" />
+              </button>
+              <button className="min-w-0 flex-1 truncate text-left text-[24px] font-bold" onClick={() => void rename()}>
+                {person.name || <span className="text-sub">Add a name</span>}
+              </button>
+              <button className="icon-btn" aria-label="More" onClick={() => setMenu(true)}>
+                <Icon name="more" />
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-auto pb-28">
+        <div className="grid grid-cols-3 gap-0.5 md:grid-cols-5 lg:grid-cols-6">
+          {photos.map((f) => (
+            <FileTile
+              key={f.id}
+              file={f}
+              radius="rounded-none"
+              selected={sel.has(f.id)}
+              selecting={selecting}
+              onOpen={() => setOpen(f.id)}
+              onToggle={() => toggle(f.id)}
+              onLongPress={() => toggle(f.id)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {menu && (
+        <Sheet title={label(person)} onClose={() => setMenu(false)}>
+          <SheetItem icon="edit" label="Name or rename" onClick={() => void rename()} />
+          <SheetItem
+            icon="people"
+            label="Same person as…"
+            onClick={() => {
+              setMenu(false);
+              setMerging(true);
+            }}
+          />
+          <SheetItem
+            icon="lock"
+            label={person.hidden ? 'Show this person' : 'Hide this person'}
+            onClick={() => {
+              setMenu(false);
+              void hidePerson(person, !person.hidden);
+              if (!person.hidden) navigate('/people');
+            }}
+          />
+        </Sheet>
+      )}
+      {merging && (
+        <Sheet title="Same person as…" onClose={() => setMerging(false)}>
+          <div className="grid grid-cols-3 gap-x-3 gap-y-4 pb-2">
+            {people
+              .filter((p) => p.key !== person.key)
+              .map((p) => (
+                <PersonCard
+                  key={p.key}
+                  p={p}
+                  onOpen={() => {
+                    setMerging(false);
+                    void mergePeople(person, p).then((id) => navigate(`/people/${id}`, { replace: true }));
+                  }}
+                />
+              ))}
+          </div>
+        </Sheet>
+      )}
+      {open && (mobile ? <MobileViewer {...viewerProps} /> : <Preview {...viewerProps} />)}
+    </div>
+  );
+}

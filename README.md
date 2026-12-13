@@ -1,7 +1,7 @@
 # TeleVault
 
 [![CI](https://github.com/jafar-iringallur/tele-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/jafar-iringallur/tele-vault/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
 A private, zero-knowledge cloud drive that you host yourself, for free.
 
@@ -242,4 +242,6 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 
 ## License
 
-[MIT](LICENSE)
+[GNU AGPL-3.0](LICENSE). Versions up to v1.0.3 were released under the MIT licence and stay available under it.
+
+If you run a modified TeleVault for other people, the AGPL requires you to offer them your source. Face recognition is based on the method and code of [Ente Photos](https://github.com/ente-io/ente) (AGPL-3.0); see [NOTICE](NOTICE).

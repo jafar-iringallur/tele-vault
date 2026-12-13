@@ -7,6 +7,7 @@ import authFailures from '../../migrations/0002_auth_failures.sql?raw';
 import shares from '../../migrations/0003_shares.sql?raw';
 import shareLive from '../../migrations/0004_share_live.sql?raw';
 import shareSelection from '../../migrations/0005_share_selection.sql?raw';
+import faces from '../../migrations/0006_faces.sql?raw';
 
 /** A D1Database look-alike backed by node:sqlite, so route tests run real SQL. */
 const norm = (a: unknown): unknown => (a instanceof ArrayBuffer ? new Uint8Array(a) : (a ?? null));
@@ -50,6 +51,7 @@ export function createTestDb(): TestDb {
   raw.exec(shares);
   raw.exec(shareLive);
   raw.exec(shareSelection);
+  raw.exec(faces);
   const d1 = {
     prepare: (sql: string) => new Stmt(raw, sql),
     async batch(stmts: Stmt[]) {

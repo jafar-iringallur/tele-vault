@@ -24,7 +24,7 @@ export const isPreviewable = (f: DFile) => f.kind in DEFAULT_MIME;
 const mimeOf = (f: DFile) =>
   f.mime && f.mime !== 'application/octet-stream' ? f.mime : (DEFAULT_MIME[f.kind] ?? f.mime);
 
-async function readBlob(
+export async function readBlob(
   file: DFile,
   onProgress?: (done: number) => void,
   signal?: AbortSignal,
@@ -38,6 +38,17 @@ async function readBlob(
   });
   const blob = sink.blob(mimeOf(file));
   return file.kind === 'image' ? displayable(blob, mimeOf(file), file.name) : blob;
+}
+
+/** The decrypted grid thumbnail of an image, or null when there is none (never generates one). */
+export async function getThumbBlob(file: DFile): Promise<Blob | null> {
+  const { meta } = requireKeys();
+  let sealed = (await cache.getThumbs([file.id]))[file.id];
+  if (!sealed) {
+    sealed = (await api.getThumbs([file.id])).thumbs[file.id];
+    if (sealed) await cache.putThumbs({ [file.id]: sealed });
+  }
+  return sealed ? openThumb(meta, sealed, file.id) : null;
 }
 
 // ---- full-size previews ---------------------------------------------------------------------

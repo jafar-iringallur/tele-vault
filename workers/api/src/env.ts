@@ -16,6 +16,8 @@ export interface Env {
   TG_API_BASE?: string;
   /** Id of the private storage channel, e.g. -1001234567890 (the bot must be its admin). */
   TG_CHAT_ID: string;
+  /** Optional. Where the face models are hosted (a folder URL ending in /). */
+  FACE_MODEL_BASE?: string;
 }
 
 export type AppEnv = { Bindings: Env };

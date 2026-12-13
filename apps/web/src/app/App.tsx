@@ -24,6 +24,8 @@ import { startLiveShareSync } from '../lib/share';
 import { loadFromCache, startBackgroundSync, syncNow, useDrive } from '../lib/drive/store';
 import { startAutoLock, useSession } from '../lib/session';
 import { retryPending } from '../lib/transfers';
+import { PeopleScreen, PersonScreen } from '../features/people/People';
+import { startFaces } from '../lib/faces/store';
 
 /** Redirects to /unlock when keys are missing; runs the first load and background sync. */
 function LockGuard({ children }: { children: React.ReactNode }) {
@@ -35,12 +37,15 @@ function LockGuard({ children }: { children: React.ReactNode }) {
       await loadFromCache(); // render at once from the encrypted mirror
       await syncNow(); // then catch up in the background
       await retryPending();
+      void startFaces();
     })();
+    const faceTimer = setInterval(() => void startFaces(), 300_000);
     const stopSync = startBackgroundSync();
     const stopLive = startLiveShareSync();
     const stopAuto = startAutoBackup();
     const stopShare = startShareTarget();
     return () => {
+      clearInterval(faceTimer);
       stopShare();
       stopSync();
       stopLive();
@@ -134,6 +139,8 @@ function AppInner() {
         <Route path="/s/:id" element={<SharePage />} />
         <Route element={<Guard>{mobile ? <MobileShell /> : <DesktopShell />}</Guard>}>
           <Route path="/f/:folderId" element={mobile ? <MobileDrive /> : <DesktopDrive />} />
+          <Route path="/people" element={<PeopleScreen mobile={mobile} />} />
+          <Route path="/people/:key" element={<PersonScreen mobile={mobile} />} />
           <Route path="/trash" element={mobile ? <MobileTrash /> : <DesktopTrash />} />
           <Route path="/shared" element={<SharedLinks mobile={mobile} />} />
           <Route

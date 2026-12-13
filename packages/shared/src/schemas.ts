@@ -125,6 +125,22 @@ export const syncQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(SYNC_PAGE_SIZE).default(SYNC_PAGE_SIZE),
 });
 
+/** One sealed face row: a photo's face index, or a named person. */
+const FACE_ROW_B64_MAX = Math.ceil((256 * 1024 * 4) / 3) + 4;
+export const faceRowSchema = z
+  .object({
+    id: z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/),
+    kind: z.enum(['index', 'person']),
+    dataEnc: b64u.min(1).max(FACE_ROW_B64_MAX),
+    deleted: z.boolean().optional(),
+  })
+  .strict();
+export const facesPutSchema = z.object({ rows: z.array(faceRowSchema).min(1).max(40) }).strict();
+export const facesQuerySchema = z.object({
+  since: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
 export type VaultSetupBody = z.infer<typeof vaultSetupSchema>;
 export type FolderCreateBody = z.infer<typeof folderCreateSchema>;
 export type FileCreateBody = z.infer<typeof fileCreateSchema>;

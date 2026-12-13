@@ -184,6 +184,24 @@ export const api = {
     request<{ ok: true }>('PUT', `/v1/files/${id}/thumb`, { thumbEnc }),
   getThumbs: (ids: string[]) =>
     request<{ thumbs: Record<string, string> }>('POST', '/v1/thumbs/get', { ids }),
+  facesGet: (since: number) =>
+    request<{
+      rows: { id: string; kind: 'index' | 'person'; dataEnc: string; deleted: boolean; rev: number }[];
+      nextSince: number;
+      hasMore: boolean;
+    }>('GET', `/v1/faces?since=${since}&limit=100`),
+  facesPut: (rows: { id: string; kind: 'index' | 'person'; dataEnc: string; deleted?: boolean }[]) =>
+    request<{ ok: true }>('PUT', '/v1/faces', { rows }),
+  facesDeleteAll: () => request<{ ok: true }>('DELETE', '/v1/faces'),
+  /** A face model, relayed by the server (see workers/api/src/routes/faces.ts). */
+  faceModel: async (name: string, signal?: AbortSignal): Promise<Response> => {
+    const res = await fetch(`${apiBase()}/v1/faces/model/${name}`, {
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      signal,
+    });
+    if (!res.ok) throw toError(res.status, await res.json().catch(() => null));
+    return res;
+  },
   batch: (ops: BatchOp[]) => request<{ ok: true }>('POST', '/v1/batch', { ops }),
   usage: () =>
     request<{

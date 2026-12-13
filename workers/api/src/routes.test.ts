@@ -623,3 +623,40 @@ describe('share links', () => {
     }
   });
 });
+
+describe('face rows', () => {
+  beforeEach(async () => {
+    const { body } = await setupVault();
+    await call('POST', '/v1/vault/setup', body, null);
+  });
+
+  it('stores sealed rows, pages them by rev, updates and tombstones', async () => {
+    const id1 = b64(randomBytes(16));
+    const id2 = b64(randomBytes(16));
+    const put = await call('PUT', '/v1/faces', {
+      rows: [
+        { id: id1, kind: 'index', dataEnc: b64(randomBytes(300)) },
+        { id: id2, kind: 'person', dataEnc: b64(randomBytes(80)) },
+      ],
+    });
+    expect(put.status).toBe(200);
+    let got = await call('GET', '/v1/faces?since=0');
+    expect(got.json.rows.map((r: { id: string }) => r.id).sort()).toEqual([id1, id2].sort());
+    const since = got.json.nextSince as number;
+    const next = b64(randomBytes(120));
+    await call('PUT', '/v1/faces', { rows: [{ id: id1, kind: 'index', dataEnc: next }] });
+    got = await call('GET', `/v1/faces?since=${since}`);
+    expect(got.json.rows).toHaveLength(1);
+    expect(got.json.rows[0].dataEnc).toBe(next);
+    await call('PUT', '/v1/faces', { rows: [{ id: id2, kind: 'person', dataEnc: next, deleted: true }] });
+    got = await call('GET', `/v1/faces?since=${got.json.nextSince}`);
+    expect(got.json.rows[0].deleted).toBe(true);
+  });
+
+  it('rejects bad rows and unauthenticated calls', async () => {
+    expect((await call('PUT', '/v1/faces', { rows: [{ id: 'x', kind: 'index', dataEnc: 'AA' }] })).status).toBe(400);
+    expect((await call('PUT', '/v1/faces', { rows: [{ id: b64(randomBytes(16)), kind: 'nope', dataEnc: 'AA' }] })).status).toBe(400);
+    expect((await call('GET', '/v1/faces?since=0', undefined, null)).status).toBe(401);
+    expect((await call('GET', '/v1/faces/model/../../etc')).status).toBe(404);
+  });
+});

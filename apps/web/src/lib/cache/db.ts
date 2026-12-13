@@ -13,6 +13,16 @@ interface VaultDb extends DBSchema {
   pending: { key: string; value: Record<string, unknown> };
   /** Encrypted thumbnails (as stored on the server); decrypted only when shown. */
   thumbs: { key: string; value: { id: string; data: string; at: number } };
+  /** Sealed face rows (index per photo, named people). `dirty` = not yet uploaded. */
+  faces: { key: string; value: FaceRowRec };
+}
+
+export interface FaceRowRec {
+  id: string;
+  kind: 'index' | 'person';
+  data: string;
+  deleted: boolean;
+  dirty: 0 | 1;
 }
 
 const THUMB_CACHE_MAX = 4000;
@@ -20,7 +30,7 @@ const THUMB_CACHE_MAX = 4000;
 let dbp: Promise<IDBPDatabase<VaultDb>> | null = null;
 
 function db() {
-  dbp ??= openDB<VaultDb>('televault', 2, {
+  dbp ??= openDB<VaultDb>('televault', 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('kv');
@@ -29,6 +39,7 @@ function db() {
         d.createObjectStore('pending', { keyPath: 'id' });
       }
       if (oldVersion < 2) d.createObjectStore('thumbs', { keyPath: 'id' });
+      if (oldVersion < 3) d.createObjectStore('faces', { keyPath: 'id' });
     },
   });
   return dbp;
@@ -92,11 +103,36 @@ export const cache = {
       await t2.done;
     }
   },
+  async getKv<T>(key: string): Promise<T | undefined> {
+    return (await (await db()).get('kv', key)) as T | undefined;
+  },
+  async setKv(key: string, value: unknown): Promise<void> {
+    await (await db()).put('kv', value, key);
+  },
+  async faceRows(): Promise<FaceRowRec[]> {
+    return (await db()).getAll('faces');
+  },
+  async putFaceRows(rows: FaceRowRec[]): Promise<void> {
+    const tx = (await db()).transaction('faces', 'readwrite');
+    for (const r of rows) void tx.store.put(r);
+    await tx.done;
+  },
+  async clearFaces(): Promise<void> {
+    const d = await db();
+    const tx = d.transaction(['faces', 'kv'], 'readwrite');
+    void tx.objectStore('faces').clear();
+    void tx.objectStore('kv').delete('facesRev');
+    void tx.objectStore('kv').delete('fclusters');
+    await tx.done;
+  },
   /** Wipe the mirror (log out of the vault on this device). */
   async clearMirror(): Promise<void> {
     const d = await db();
-    const tx = d.transaction(['folders', 'files', 'kv', 'thumbs'], 'readwrite');
+    const tx = d.transaction(['folders', 'files', 'kv', 'thumbs', 'faces'], 'readwrite');
     void tx.objectStore('thumbs').clear();
+    void tx.objectStore('faces').clear();
+    void tx.objectStore('kv').delete('facesRev');
+    void tx.objectStore('kv').delete('fclusters');
     void tx.objectStore('folders').clear();
     void tx.objectStore('files').clear();
     void tx.objectStore('kv').delete('rev');

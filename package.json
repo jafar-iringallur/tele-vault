@@ -31,7 +31,7 @@
     "wrangler": "^4.173.1"
   },
   "description": "A zero-knowledge cloud drive: files are encrypted in your browser and stored in a private Telegram channel; metadata lives encrypted in Cloudflare D1.",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jafar-iringallur/tele-vault.git"

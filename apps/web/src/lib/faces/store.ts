@@ -1,0 +1,461 @@
+import { decryptBlob, encryptBlob, fromB64u, toB64u } from '@televault/shared';
+import { create } from 'zustand';
+import { api } from '../api/client';
+import { cache, type FaceRowRec } from '../cache/db';
+import { useDrive, type DFile } from '../drive/store';
+import { getThumbBlob, readBlob } from '../preview';
+import { onLock, requireKeys } from '../session';
+import { clusterFaces, type Cluster } from './cluster';
+import { FaceRunner } from './runner';
+import { packIndex, packPerson, unpackIndex, unpackPerson, type Person } from './serialize';
+import { FACE_INDEX_VERSION, type Face, type FaceIndex } from './types';
+
+// ---- settings (per device) -------------------------------------------------------------------
+
+interface Settings {
+  enabled: boolean;
+  /** Scan the original photos (slower, finds smaller faces) instead of the grid thumbnails. */
+  originals: boolean;
+}
+const KEY = 'tv.faces';
+const readSettings = (): Settings => {
+  try {
+    return { enabled: false, originals: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+  } catch {
+    return { enabled: false, originals: false };
+  }
+};
+
+// ---- types shown to the UI -------------------------------------------------------------------
+
+export interface PersonView {
+  /** Stable for this device: the person id, or the cluster id of an unnamed group. */
+  key: string;
+  personId: string | null;
+  name: string;
+  hidden: boolean;
+  /** Photos (distinct files) showing this person, newest first. */
+  fileIds: string[];
+  faces: { faceID: string; fileId: string }[];
+  cover: { fileId: string; faceID: string };
+}
+
+interface FacesState extends Settings {
+  phase: 'off' | 'models' | 'scanning' | 'idle' | 'error';
+  /** 0-1 while the models download. */
+  modelProgress: number;
+  scanned: number;
+  total: number;
+  error: string | null;
+  people: PersonView[];
+  version: number;
+}
+
+export const useFaces = create<FacesState>(() => ({
+  ...readSettings(),
+  phase: 'off',
+  modelProgress: 0,
+  scanned: 0,
+  total: 0,
+  error: null,
+  people: [],
+  version: 0,
+}));
+const set = useFaces.setState;
+
+// ---- in-memory state (decrypted; cleared on lock) --------------------------------------------
+
+let indexes = new Map<string, FaceIndex>();
+let persons = new Map<string, Person>();
+let clusters: Cluster[] = [];
+let faceById = new Map<string, Face>();
+const failed = new Set<string>();
+let runner: FaceRunner | null = null;
+let run = 0; // bumped to cancel a running scan
+let pushing: Promise<void> | null = null;
+
+const sealRow = async (id: string, bytes: Uint8Array) =>
+  toB64u(await encryptBlob(requireKeys().meta, bytes, 'face_rows', 'data_enc', id));
+const openRow = async (id: string, sealed: string) =>
+  decryptBlob(requireKeys().meta, fromB64u(sealed), 'face_rows', 'data_enc', id);
+
+async function saveRow(rec: FaceRowRec) {
+  await cache.putFaceRows([rec]);
+}
+
+function ingestRow(r: FaceRowRec, bytes: Uint8Array) {
+  if (r.kind === 'index') {
+    const ix = unpackIndex(bytes, r.id);
+    if (ix.version !== FACE_INDEX_VERSION) return false;
+    indexes.set(r.id, ix);
+    for (const f of ix.faces) faceById.set(f.faceID, f);
+  } else {
+    const p = unpackPerson(bytes);
+    if (r.deleted) persons.delete(r.id);
+    else persons.set(r.id, p);
+  }
+  return true;
+}
+
+async function loadLocal() {
+  indexes = new Map();
+  persons = new Map();
+  faceById = new Map();
+  const rows = await cache.faceRows();
+  for (const r of rows) {
+    if (r.deleted) continue;
+    try {
+      ingestRow(r, await openRow(r.id, r.data));
+    } catch {
+      // an unreadable row is skipped and rebuilt by the next scan
+    }
+  }
+  const sealed = await cache.getKv<string>('fclusters');
+  clusters = [];
+  if (sealed) {
+    try {
+      clusters = JSON.parse(new TextDecoder().decode(await openRow('clusters', sealed)));
+    } catch {
+      clusters = [];
+    }
+  }
+}
+
+async function saveClusters() {
+  await cache.setKv('fclusters', await sealRow('clusters', new TextEncoder().encode(JSON.stringify(clusters))));
+}
+
+// ---- sync ------------------------------------------------------------------------------------
+
+async function pull() {
+  let since = (await cache.getKv<number>('facesRev')) ?? 0;
+  const dirty = new Set((await cache.faceRows()).filter((r) => r.dirty).map((r) => r.id));
+  for (;;) {
+    const page = await api.facesGet(since);
+    const recs: FaceRowRec[] = [];
+    for (const r of page.rows) {
+      if (dirty.has(r.id)) continue; // our newer local change wins; it is uploaded next
+      const rec: FaceRowRec = { id: r.id, kind: r.kind, data: r.dataEnc, deleted: r.deleted, dirty: 0 };
+      recs.push(rec);
+      try {
+        if (r.deleted) {
+          if (r.kind === 'person') persons.delete(r.id);
+          else indexes.delete(r.id);
+        } else ingestRow(rec, await openRow(r.id, r.dataEnc));
+      } catch {
+        // skip rows this build cannot read
+      }
+    }
+    await cache.putFaceRows(recs);
+    since = page.nextSince;
+    await cache.setKv('facesRev', since);
+    if (!page.hasMore) break;
+  }
+}
+
+function push(): Promise<void> {
+  pushing ??= (async () => {
+    try {
+      for (;;) {
+        const dirty = (await cache.faceRows()).filter((r) => r.dirty);
+        if (dirty.length === 0) return;
+        const part: FaceRowRec[] = [];
+        let bytes = 0;
+        for (const r of dirty) {
+          if (part.length >= 25 || (bytes > 600_000 && part.length > 0)) break;
+          part.push(r);
+          bytes += r.data.length;
+        }
+        await api.facesPut(part.map((r) => ({ id: r.id, kind: r.kind, dataEnc: r.data, deleted: r.deleted })));
+        await cache.putFaceRows(part.map((r) => ({ ...r, dirty: 0 as const })));
+      }
+    } finally {
+      pushing = null;
+    }
+  })();
+  return pushing;
+}
+
+// ---- people ----------------------------------------------------------------------------------
+
+function lockedAway(folderId: string | null): boolean {
+  const { folders } = useDrive.getState();
+  const seen = new Set<string>();
+  let cur = folderId ? folders[folderId] : undefined;
+  while (cur && !seen.has(cur.id)) {
+    if (cur.locked || cur.trashedAt !== null) return true;
+    seen.add(cur.id);
+    cur = cur.parentId ? folders[cur.parentId] : undefined;
+  }
+  return false;
+}
+
+/** Whether a photo's faces may show up in People right now (exists, not trashed, not locked). */
+function visibleFile(id: string): DFile | null {
+  const f = useDrive.getState().files[id];
+  if (!f || f.trashedAt !== null || lockedAway(f.folderId)) return null;
+  return f;
+}
+
+const fileOf = (faceID: string) => faceID.slice(0, faceID.indexOf('_'));
+const quality = (f: Face) => Math.min(f.blur, 400) * f.score * Math.sqrt(f.box.width * f.box.height);
+
+export function rebuildPeople(): void {
+  const owner = new Map<string, string>();
+  for (const p of persons.values()) {
+    const rej = new Set(p.rejected);
+    for (const f of p.faceIDs) if (!rej.has(f) && !owner.has(f)) owner.set(f, p.id);
+  }
+  const groups = new Map<string, { personId: string | null; faces: { faceID: string; fileId: string }[] }>();
+  for (const c of clusters) {
+    const votes = new Map<string, number>();
+    for (const f of c.faceIDs) {
+      const o = owner.get(f);
+      if (o) votes.set(o, (votes.get(o) ?? 0) + 1);
+    }
+    let pid: string | null = null;
+    let best = 0;
+    for (const [id, n] of votes)
+      if (n > best || (n === best && persons.get(id)!.name && !persons.get(pid ?? '')?.name)) {
+        pid = id;
+        best = n;
+      }
+    const key = pid ?? c.id;
+    const g = groups.get(key) ?? { personId: pid, faces: [] };
+    for (const faceID of c.faceIDs) {
+      const rej = pid && persons.get(pid)!.rejected.includes(faceID);
+      const fileId = fileOf(faceID);
+      if (!rej && visibleFile(fileId)) g.faces.push({ faceID, fileId });
+    }
+    groups.set(key, g);
+  }
+  const files = useDrive.getState().files;
+  const people: PersonView[] = [];
+  for (const [key, g] of groups) {
+    const person = g.personId ? persons.get(g.personId)! : null;
+    const fileIds = [...new Set(g.faces.map((f) => f.fileId))].sort(
+      (a, b) => (files[b]?.sortTime ?? 0) - (files[a]?.sortTime ?? 0),
+    );
+    // Unnamed groups appear once they have 2+ photos; named people always.
+    if (fileIds.length === 0 || (!person?.name && fileIds.length < 2)) continue;
+    let cover = person?.cover ? g.faces.find((f) => f.faceID === person.cover) : undefined;
+    if (!cover) {
+      let bestQ = -1;
+      for (const f of g.faces) {
+        const face = faceById.get(f.faceID);
+        const q = face ? quality(face) : 0;
+        if (q > bestQ) {
+          bestQ = q;
+          cover = f;
+        }
+      }
+    }
+    people.push({
+      key,
+      personId: person?.id ?? null,
+      name: person?.name ?? '',
+      hidden: person?.hidden ?? false,
+      fileIds,
+      faces: g.faces,
+      cover: cover!,
+    });
+  }
+  people.sort(
+    (a, b) => Number(!!b.name) - Number(!!a.name) || b.fileIds.length - a.fileIds.length,
+  );
+  set((s) => ({ people, version: s.version + 1 }));
+}
+
+/** The face data for drawing a face crop. */
+export const faceOf = (faceID: string): { face: Face; width: number; height: number } | null => {
+  const f = faceById.get(faceID);
+  const ix = indexes.get(fileOf(faceID));
+  return f && ix ? { face: f, width: ix.width, height: ix.height } : null;
+};
+
+async function savePerson(p: Person | null, id = p!.id, deleted = false): Promise<string> {
+  if (p && !deleted) persons.set(id, p);
+  else persons.delete(id);
+  const bytes = packPerson(p ?? { id, name: '', faceIDs: [], rejected: [], hidden: false, cover: null });
+  await saveRow({ id, kind: 'person', data: await sealRow(id, bytes), deleted, dirty: 1 });
+  rebuildPeople();
+  void push().catch(() => undefined);
+  return id;
+}
+
+const personFor = (v: PersonView): Person =>
+  (v.personId && persons.get(v.personId)) || {
+    id: crypto.randomUUID(),
+    name: '',
+    faceIDs: v.faces.map((f) => f.faceID),
+    rejected: [],
+    hidden: false,
+    cover: null,
+  };
+
+export const renamePerson = (v: PersonView, name: string) =>
+  savePerson({ ...personFor(v), name: name.trim() });
+export const hidePerson = (v: PersonView, hidden: boolean) =>
+  savePerson({ ...personFor(v), hidden });
+export const setCover = (v: PersonView, faceID: string) =>
+  savePerson({ ...personFor(v), cover: faceID });
+
+/** "These are the same person": everything in `from` joins `into`. */
+export async function mergePeople(from: PersonView, into: PersonView): Promise<string> {
+  const target = personFor(into);
+  const ids = new Set([...target.faceIDs, ...from.faces.map((f) => f.faceID)]);
+  const rej = new Set(target.rejected);
+  for (const f of from.faces) rej.delete(f.faceID);
+  if (from.personId) {
+    const p = persons.get(from.personId);
+    if (p && !target.name) target.name = p.name;
+    await savePerson(null, from.personId, true);
+  }
+  return savePerson({ ...target, faceIDs: [...ids], rejected: [...rej] });
+}
+
+/** "This is not them": takes one face out of the person. */
+export async function removeFace(v: PersonView, faceID: string): Promise<void> {
+  const p = personFor(v);
+  await savePerson({
+    ...p,
+    faceIDs: p.faceIDs.filter((f) => f !== faceID),
+    rejected: [...new Set([...p.rejected, faceID])],
+  });
+}
+
+// ---- scanning --------------------------------------------------------------------------------
+
+async function sourceBlob(file: DFile, originals: boolean): Promise<Blob | null> {
+  if (originals && file.sizePlain <= 25_000_000) return readBlob(file);
+  const t = await getThumbBlob(file).catch(() => null);
+  if (t) return t;
+  return file.sizePlain <= 15_000_000 ? readBlob(file) : null;
+}
+
+function todo(): DFile[] {
+  const out: DFile[] = [];
+  for (const f of Object.values(useDrive.getState().files))
+    if (f.kind === 'image' && !indexes.has(f.id) && !failed.has(f.id) && visibleFile(f.id)) out.push(f);
+  return out.sort((a, b) => b.sortTime - a.sortTime);
+}
+
+/** Puts every face that is not in a group yet into one (this device's own groups). */
+async function clusterPass() {
+  const time = (id: string) => useDrive.getState().files[id]?.sortTime ?? 0;
+  const res = await clusterFaces([...indexes.values()], clusters, time);
+  clusters = res.clusters;
+  await saveClusters();
+  rebuildPeople();
+}
+
+async function scanLoop(my: number) {
+  const alive = () => run === my && useFaces.getState().enabled;
+  const queue = todo();
+  set({ total: indexes.size + queue.length, scanned: indexes.size });
+  if (queue.length === 0) return set({ phase: 'idle' });
+  runner ??= new FaceRunner();
+  set({ phase: 'models', modelProgress: 0 });
+  await runner.start((f) => alive() && set({ modelProgress: f }));
+  if (!alive()) return;
+  set({ phase: 'scanning' });
+  let pending = 0;
+  const flush = async () => {
+    if (pending === 0) return;
+    pending = 0;
+    await clusterPass();
+  };
+  for (const file of queue) {
+    if (!alive()) return;
+    if (useFaces.getState().phase === 'error') set({ phase: 'scanning' });
+    try {
+      const blob = await sourceBlob(file, useFaces.getState().originals);
+      if (!blob) {
+        failed.add(file.id);
+        continue;
+      }
+      const ix = await runner.index(file.id, blob);
+      if (!alive()) return;
+      indexes.set(file.id, ix);
+      for (const f of ix.faces) faceById.set(f.faceID, f);
+      await saveRow({ id: file.id, kind: 'index', data: await sealRow(file.id, packIndex(ix)), deleted: false, dirty: 1 });
+      pending++;
+      set((s) => ({ scanned: s.scanned + 1 }));
+      if (pending >= 20) {
+        await flush();
+        void push().catch(() => undefined);
+      }
+    } catch {
+      failed.add(file.id); // undecodable image; retried after a restart
+    }
+  }
+  await flush();
+  await push().catch(() => undefined);
+  if (alive()) set({ phase: 'idle' });
+}
+
+let starting = false;
+/** Loads saved faces, syncs, then scans any photos that have not been scanned yet. */
+export async function startFaces(): Promise<void> {
+  if (!useFaces.getState().enabled || starting) return;
+  starting = true;
+  const my = ++run;
+  try {
+    set({ error: null, phase: 'scanning' });
+    if (indexes.size === 0 && clusters.length === 0) await loadLocal();
+    rebuildPeople();
+    await pull().catch(() => undefined);
+    await clusterPass();
+    await scanLoop(my);
+  } catch (e) {
+    set({ phase: 'error', error: e instanceof Error ? e.message : 'Face scan failed.' });
+  } finally {
+    starting = false;
+  }
+}
+
+export function setFacesEnabled(enabled: boolean): void {
+  const s = { ...readSettings(), enabled };
+  localStorage.setItem(KEY, JSON.stringify(s));
+  set({ enabled });
+  if (enabled) void startFaces();
+  else {
+    run++;
+    runner?.stop();
+    runner = null;
+    set({ phase: 'off' });
+  }
+}
+
+export function setScanOriginals(originals: boolean): void {
+  localStorage.setItem(KEY, JSON.stringify({ ...readSettings(), originals }));
+  set({ originals });
+}
+
+/** Deletes every face result, here and on the server. The photos themselves are untouched. */
+export async function resetFaces(): Promise<void> {
+  run++;
+  runner?.stop();
+  runner = null;
+  await api.facesDeleteAll();
+  await cache.clearFaces();
+  indexes = new Map();
+  persons = new Map();
+  faceById = new Map();
+  clusters = [];
+  failed.clear();
+  set({ people: [], scanned: 0, total: 0, phase: 'off' });
+  if (useFaces.getState().enabled) void startFaces();
+}
+
+onLock(() => {
+  run++;
+  runner?.stop();
+  runner = null;
+  indexes = new Map();
+  persons = new Map();
+  faceById = new Map();
+  clusters = [];
+  failed.clear();
+  set({ people: [], phase: useFaces.getState().enabled ? 'idle' : 'off', scanned: 0, total: 0 });
+});

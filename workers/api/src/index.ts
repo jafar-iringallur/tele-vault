@@ -4,6 +4,7 @@ import { requireAuth } from './auth';
 import type { AppEnv } from './env';
 import { ApiError } from './errors';
 import { drive } from './routes/drive';
+import { faces } from './routes/faces';
 import { publicShares, shares } from './routes/shares';
 import { tg } from './routes/tg';
 import { vault } from './routes/vault';
@@ -45,6 +46,7 @@ app.route('/v1/vault', vault);
 app.route('/v1/shares', shares);
 app.route('/v1/public', publicShares);
 app.route('/v1/tg', tg);
+app.route('/v1', faces);
 app.route('/v1', drive);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));

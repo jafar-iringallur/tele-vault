@@ -16,6 +16,12 @@ export default defineConfig({
         globIgnores: ['stream-sw.js', '**/wasm-bundle-*.js'],
         runtimeCaching: [
           {
+            // The face-recognition runtime (15 MB), cached the first time People is turned on.
+            urlPattern: /\/assets\/ort-wasm-.*\.(wasm|mjs)$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'face-runtime', expiration: { maxEntries: 4 } },
+          },
+          {
             urlPattern: /\/assets\/wasm-bundle-.*\.js$/,
             handler: 'CacheFirst',
             options: { cacheName: 'heic-decoder', expiration: { maxEntries: 2 } },
