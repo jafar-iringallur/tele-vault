@@ -14,6 +14,7 @@ import { lockFolder, removeFolderLock, unlockFolder } from '../../lib/folderLock
 import { Preview } from './Preview';
 import { EmptyState } from './Trash';
 import { useBrowser, type Entry } from './useBrowser';
+import { PeopleMatches } from '../people/PeopleMatches';
 
 export function DesktopDrive({ starred = false }: { starred?: boolean }) {
   const { folderId: param } = useParams();
@@ -232,6 +233,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
         aria-label="Folder contents"
         onClick={(e) => e.target === e.currentTarget && v.clearSel()}
       >
+        <PeopleMatches query={v.query} />
         {v.gated ? (
           <EmptyState icon="lock" title="This folder is locked">
             <p className="mb-5">Enter your master password to open it.</p>

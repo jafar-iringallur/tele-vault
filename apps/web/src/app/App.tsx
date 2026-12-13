@@ -24,7 +24,7 @@ import { startLiveShareSync } from '../lib/share';
 import { loadFromCache, startBackgroundSync, syncNow, useDrive } from '../lib/drive/store';
 import { startAutoLock, useSession } from '../lib/session';
 import { retryPending } from '../lib/transfers';
-import { PeopleScreen, PersonScreen } from '../features/people/People';
+import { ArchivedPeopleScreen, PeopleScreen, PersonScreen } from '../features/people/People';
 import { startFaces } from '../lib/faces/store';
 
 /** Redirects to /unlock when keys are missing; runs the first load and background sync. */
@@ -140,6 +140,7 @@ function AppInner() {
         <Route element={<Guard>{mobile ? <MobileShell /> : <DesktopShell />}</Guard>}>
           <Route path="/f/:folderId" element={mobile ? <MobileDrive /> : <DesktopDrive />} />
           <Route path="/people" element={<PeopleScreen mobile={mobile} />} />
+          <Route path="/people/archived" element={<ArchivedPeopleScreen mobile={mobile} />} />
           <Route path="/people/:key" element={<PersonScreen mobile={mobile} />} />
           <Route path="/trash" element={mobile ? <MobileTrash /> : <DesktopTrash />} />
           <Route path="/shared" element={<SharedLinks mobile={mobile} />} />

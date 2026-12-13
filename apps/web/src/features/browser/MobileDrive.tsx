@@ -12,6 +12,7 @@ import { canSendCopy, sendCopies } from '../../lib/transfers';
 import { EmptyState } from './Trash';
 import { lockFolder, removeFolderLock, unlockFolder } from '../../lib/folderLock';
 import { useBrowser } from './useBrowser';
+import { PeopleMatches } from '../people/PeopleMatches';
 
 /** Phone Files and Search screens: edge-to-edge gallery, long-press to select, bottom action bar. */
 export function MobileDrive({ starred = false }: { starred?: boolean }) {
@@ -108,6 +109,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
       {v.syncing && <div className="h-0.5 flex-none animate-pulse bg-accent" />}
 
       <div className="min-h-0 flex-1 overflow-auto pb-28" aria-label="Contents">
+        <PeopleMatches query={v.query} />
         {v.gated ? (
           <EmptyState icon="lock" title="This folder is locked">
             <p className="mb-5">Enter your master password to open it.</p>

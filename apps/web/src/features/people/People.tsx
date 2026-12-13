@@ -31,13 +31,17 @@ function PersonCard({ p, onOpen }: { p: PersonView; onOpen: () => void }) {
   );
 }
 
-/** The People tab: everyone the scan found, named people first. */
+/** The People tab: everyone the scan found, named people first. Archived people are kept apart. */
 export function PeopleScreen({ mobile }: { mobile: boolean }) {
   const { enabled, people, phase } = useFaces();
   const navigate = useNavigate();
-  const [showHidden, setShowHidden] = useState(false);
-  const shown = people.filter((p) => showHidden || !p.hidden);
-  const hiddenCount = people.length - people.filter((p) => !p.hidden).length;
+  const [q, setQ] = useState('');
+  const query = q.trim().toLowerCase();
+  const archivedCount = people.filter((p) => p.hidden).length;
+  // Searching looks through archived people too, so nobody is out of reach.
+  const shown = people.filter((p) =>
+    query ? label(p).toLowerCase().includes(query) || p.name.toLowerCase().includes(query) : !p.hidden,
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -45,6 +49,25 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
         <div className="flex h-14 items-center px-4">
           <h1 className="text-[26px] font-bold tracking-tight">People</h1>
         </div>
+        {enabled && people.length > 0 && (
+          <div className={`px-4 pb-2 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
+            <label className="flex h-11 items-center gap-3 rounded-2xl bg-search px-4">
+              <Icon name="search" size={20} className="text-faint" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+                placeholder="Search people"
+                aria-label="Search people"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              {q && (
+                <button className="text-faint" aria-label="Clear search" onClick={() => setQ('')}>
+                  <Icon name="close" size={18} />
+                </button>
+              )}
+            </label>
+          </div>
+        )}
       </header>
       <div className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
         {enabled && <FacesStatus />}
@@ -56,9 +79,15 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
             <FacesSettings />
           </div>
         ) : shown.length === 0 ? (
-          <EmptyState icon="people" title={phase === 'idle' ? 'No people yet' : 'Looking for faces…'}>
-            People appear here once a few photos of the same face are found.
-          </EmptyState>
+          query ? (
+            <EmptyState icon="search" title="No one found">
+              Try another name.
+            </EmptyState>
+          ) : (
+            <EmptyState icon="people" title={phase === 'idle' ? 'No people yet' : 'Looking for faces…'}>
+              People appear here once a few photos of the same face are found.
+            </EmptyState>
+          )
         ) : (
           <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-4 sm:grid-cols-4 md:grid-cols-5">
             {shown.map((p) => (
@@ -66,14 +95,46 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
             ))}
           </div>
         )}
-        {enabled && hiddenCount > 0 && (
-          <button className="btn btn-text mt-4" onClick={() => setShowHidden((v) => !v)}>
-            {showHidden ? 'Hide hidden people' : `Show ${hiddenCount} hidden`}
+        {enabled && !query && archivedCount > 0 && (
+          <button className="btn btn-text mt-6" onClick={() => navigate('/people/archived')}>
+            View archived people ({archivedCount})
           </button>
         )}
         {enabled && (
           <div className="mt-8">
             <FacesSettings />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** People set aside with "Archive": out of the main list, nothing deleted. */
+export function ArchivedPeopleScreen({ mobile }: { mobile: boolean }) {
+  const people = useFaces((s) => s.people);
+  const navigate = useNavigate();
+  const archived = people.filter((p) => p.hidden);
+  return (
+    <div className="flex h-full flex-col">
+      <header className="safe-top flex-none">
+        <div className="flex h-14 items-center gap-1 px-2">
+          <button className="icon-btn" aria-label="Back" onClick={() => navigate('/people')}>
+            <Icon name="back" />
+          </button>
+          <h1 className="text-[22px] font-bold tracking-tight">Archived people</h1>
+        </div>
+      </header>
+      <div className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
+        {archived.length === 0 ? (
+          <EmptyState icon="people" title="No archived people">
+            Open a person and choose Archive to keep them out of the main list.
+          </EmptyState>
+        ) : (
+          <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-4 sm:grid-cols-4 md:grid-cols-5">
+            {archived.map((p) => (
+              <PersonCard key={p.key} p={p} onOpen={() => navigate(`/people/${p.key}`)} />
+            ))}
           </div>
         )}
       </div>
@@ -208,12 +269,12 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
             }}
           />
           <SheetItem
-            icon="lock"
-            label={person.hidden ? 'Show this person' : 'Hide this person'}
+            icon={person.hidden ? 'restore' : 'download'}
+            label={person.hidden ? 'Restore to People' : 'Archive this person'}
             onClick={() => {
               setMenu(false);
               void hidePerson(person, !person.hidden);
-              if (!person.hidden) navigate('/people');
+              navigate(person.hidden ? '/people' : '/people/archived', { replace: true });
             }}
           />
         </Sheet>

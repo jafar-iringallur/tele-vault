@@ -15,6 +15,7 @@ import {
   type Secret,
 } from '@televault/shared';
 import { makeThumb, sealThumb } from '../thumbs';
+import { takenAt } from '../photoDate';
 import { ByteSource, streamToAsync } from './bytes';
 import type { StoredPart, TelegramStorage } from './types';
 
@@ -121,6 +122,7 @@ export async function uploadFile(
   // 4. Only now (every part sent) write the metadata row.
   const mime = file.type || 'application/octet-stream';
   const kind = kindForMime(mime, file.name);
+  const taken = await takenAt(file);
   // A small encrypted preview image for the gallery. Best effort: a failure never blocks the upload.
   const thumb = await makeThumb(file, kind).catch(() => null);
   const thumbEnc = thumb ? await sealThumb(keys.meta, thumb, id) : undefined;
@@ -131,7 +133,7 @@ export async function uploadFile(
     mimeEnc: await encryptField(keys.meta, mime, 'files', 'mime_enc', id),
     extraEnc: await encryptJson(
       keys.meta,
-      { mtime: file.lastModified || null },
+      { mtime: file.lastModified || null, taken },
       'files',
       'extra_enc',
       id,
@@ -145,7 +147,7 @@ export async function uploadFile(
     tgParts: parts,
     hasThumb: Boolean(thumbEnc),
     ...(thumbEnc ? { thumbEnc } : {}),
-    sortTime: file.lastModified || Date.now(),
+    sortTime: taken,
   };
   await deps.createFile(body);
   return { status: 'uploaded', id, body };
