@@ -162,9 +162,12 @@ export function MobileSettings() {
           </section>
         )}
         <section className="rounded-3xl bg-paper2 p-4">
-          <h2 className="mb-1 text-sm font-semibold text-sub">Sharing</h2>
+          <h2 className="mb-1 text-sm font-semibold text-sub">Sharing and trash</h2>
           <Link to="/shared" className="btn btn-block no-underline">
             <Icon name="link" size={20} /> Shared links
+          </Link>
+          <Link to="/trash" className="btn btn-block mt-2 no-underline">
+            <Icon name="trash" size={20} /> Trash
           </Link>
         </section>
         {canInstall && (
