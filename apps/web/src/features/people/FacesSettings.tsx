@@ -14,6 +14,7 @@ export function FacesStatus() {
   if (!enabled) return null;
   let text = '';
   if (phase === 'models') text = `Downloading the face models… ${Math.round(modelProgress * 100)}%`;
+  else if (phase === 'waiting') text = `Waiting for Wi-Fi to scan full-size photos… ${scanned} of ${total} done`;
   else if (phase === 'scanning') text = `Finding people… ${scanned} of ${total} photos`;
   else if (phase === 'idle' && total > 0) text = `${scanned} photos scanned`;
   if (phase === 'error')
@@ -72,8 +73,9 @@ export function FacesSettings() {
             <span className="text-[15px]">
               Scan full-size photos
               <span className="block text-xs text-sub">
-                Finds smaller faces, but downloads every photo. Applies to photos scanned from now
-                on.
+                Finds small faces much more reliably. New uploads are scanned on the spot; older
+                photos are downloaded for it, on Wi-Fi only. Turn off to scan the small previews
+                instead (faster, less accurate).
               </span>
             </span>
           </label>

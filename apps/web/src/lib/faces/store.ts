@@ -1,6 +1,8 @@
 import { decryptBlob, encryptBlob, fromB64u, toB64u } from '@televault/shared';
 import { create } from 'zustand';
+import { Network } from '@capacitor/network';
 import { api } from '../api/client';
+import { isNativeApp } from '../env';
 import { cache, type FaceRowRec } from '../cache/db';
 import { useDrive, type DFile } from '../drive/store';
 import { getThumbBlob, readBlob } from '../preview';
@@ -18,13 +20,16 @@ interface Settings {
   originals: boolean;
 }
 const KEY = 'tv.faces';
-const readSettings = (): Settings => {
+/** What the user explicitly chose; anything not chosen follows the defaults below. */
+const readRaw = (): Partial<Settings> => {
   try {
-    return { enabled: false, originals: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
   } catch {
-    return { enabled: false, originals: false };
+    return {};
   }
 };
+/** Full-size photos are the default: faces in a 480 px thumbnail are often too small to match. */
+const readSettings = (): Settings => ({ enabled: false, originals: true, ...readRaw() });
 
 // ---- types shown to the UI -------------------------------------------------------------------
 
@@ -41,7 +46,7 @@ export interface PersonView {
 }
 
 interface FacesState extends Settings {
-  phase: 'off' | 'models' | 'scanning' | 'idle' | 'error';
+  phase: 'off' | 'models' | 'scanning' | 'waiting' | 'idle' | 'error';
   /** 0-1 while the models download. */
   modelProgress: number;
   scanned: number;
@@ -326,6 +331,20 @@ export async function removeFace(v: PersonView, faceID: string): Promise<void> {
 
 // ---- scanning --------------------------------------------------------------------------------
 
+/** Downloading originals is for Wi-Fi: on mobile data the scan waits instead of using it up. */
+async function onUnmeteredNetwork(): Promise<boolean> {
+  if (!isNativeApp) {
+    const c = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } })
+      .connection;
+    return !(c?.type === 'cellular' || c?.saveData);
+  }
+  try {
+    return (await Network.getStatus()).connectionType === 'wifi';
+  } catch {
+    return false;
+  }
+}
+
 async function sourceBlob(file: DFile, originals: boolean): Promise<Blob | null> {
   if (originals && file.sizePlain <= 25_000_000) return readBlob(file);
   const t = await getThumbBlob(file).catch(() => null);
@@ -358,16 +377,20 @@ async function scanLoop(my: number) {
   set({ phase: 'models', modelProgress: 0 });
   await runner.start((f) => alive() && set({ modelProgress: f }));
   if (!alive()) return;
-  set({ phase: 'scanning' });
   let pending = 0;
   const flush = async () => {
     if (pending === 0) return;
     pending = 0;
     await clusterPass();
   };
+  let n = 0;
   for (const file of queue) {
     if (!alive()) return;
-    if (useFaces.getState().phase === 'error') set({ phase: 'scanning' });
+    if (useFaces.getState().originals && n++ % 20 === 0 && !(await onUnmeteredNetwork())) {
+      await flush();
+      return set({ phase: 'waiting' }); // tried again by the next 5-minute check
+    }
+    if (useFaces.getState().phase !== 'scanning') set({ phase: 'scanning' });
     try {
       const blob = await sourceBlob(file, useFaces.getState().originals);
       if (!blob) {
@@ -394,6 +417,31 @@ async function scanLoop(my: number) {
   if (alive()) set({ phase: 'idle' });
 }
 
+let loaded = false;
+
+/**
+ * A photo was just uploaded: scan the original file now, while it is still on the device. No
+ * download, and the best quality. Anything that cannot be done here is left to the regular scan.
+ */
+export async function scanUploaded(fileId: string, file: Blob): Promise<void> {
+  if (!useFaces.getState().enabled || !loaded || indexes.has(fileId) || !file.type.startsWith('image/'))
+    return;
+  if (file.size > 40_000_000) return;
+  try {
+    runner ??= new FaceRunner();
+    await runner.start();
+    const ix = await runner.index(fileId, file);
+    if (indexes.has(fileId) || !useFaces.getState().enabled) return;
+    indexes.set(fileId, ix);
+    for (const f of ix.faces) faceById.set(f.faceID, f);
+    await saveRow({ id: fileId, kind: 'index', data: await sealRow(fileId, packIndex(ix)), deleted: false, dirty: 1 });
+    await clusterPass();
+    void push().catch(() => undefined);
+  } catch {
+    // unsupported format (for example HEIC) or models not ready: the regular scan handles it
+  }
+}
+
 let starting = false;
 /** Loads saved faces, syncs, then scans any photos that have not been scanned yet. */
 export async function startFaces(): Promise<void> {
@@ -402,7 +450,10 @@ export async function startFaces(): Promise<void> {
   const my = ++run;
   try {
     set({ error: null, phase: 'scanning' });
-    if (indexes.size === 0 && clusters.length === 0) await loadLocal();
+    if (!loaded) {
+      await loadLocal();
+      loaded = true;
+    }
     rebuildPeople();
     await pull().catch(() => undefined);
     await clusterPass();
@@ -415,8 +466,7 @@ export async function startFaces(): Promise<void> {
 }
 
 export function setFacesEnabled(enabled: boolean): void {
-  const s = { ...readSettings(), enabled };
-  localStorage.setItem(KEY, JSON.stringify(s));
+  localStorage.setItem(KEY, JSON.stringify({ ...readRaw(), enabled }));
   set({ enabled });
   if (enabled) void startFaces();
   else {
@@ -428,7 +478,7 @@ export function setFacesEnabled(enabled: boolean): void {
 }
 
 export function setScanOriginals(originals: boolean): void {
-  localStorage.setItem(KEY, JSON.stringify({ ...readSettings(), originals }));
+  localStorage.setItem(KEY, JSON.stringify({ ...readRaw(), originals }));
   set({ originals });
 }
 
@@ -444,6 +494,7 @@ export async function resetFaces(): Promise<void> {
   faceById = new Map();
   clusters = [];
   failed.clear();
+  loaded = true;
   set({ people: [], scanned: 0, total: 0, phase: 'off' });
   if (useFaces.getState().enabled) void startFaces();
 }
@@ -457,5 +508,6 @@ onLock(() => {
   faceById = new Map();
   clusters = [];
   failed.clear();
+  loaded = false;
   set({ people: [], phase: useFaces.getState().enabled ? 'idle' : 'off', scanned: 0, total: 0 });
 });

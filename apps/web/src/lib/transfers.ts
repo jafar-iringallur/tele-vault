@@ -6,6 +6,7 @@ import { ApiHttpError, api } from './api/client';
 import type { FileDto } from './api/types';
 import { cache } from './cache/db';
 import { recordRows, useDrive, type DFile } from './drive/store';
+import { scanUploaded } from './faces/store';
 import { ChunkReader, MemorySink, downloadFile, type DownloadSink } from './pipeline/download';
 import { uploadFile } from './pipeline/upload';
 import { requireKeys } from './session';
@@ -104,6 +105,7 @@ async function runUpload(id: string, file: File, folderId: string | null, extras
           try {
             const row = await api.createFile(body);
             await recordRows([], [row as FileDto]);
+            if (file.type.startsWith('image/')) void scanUploaded((row as FileDto).id, file);
           } catch (e) {
             // Telegram already has the bytes: keep the record and retry later instead of losing it.
             if (e instanceof ApiHttpError && e.status >= 400 && e.status < 500) throw e;
