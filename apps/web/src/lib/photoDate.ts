@@ -21,7 +21,10 @@ export interface NameDate {
  */
 export function dateFromName(name: string): NameDate | null {
   const n = name.replace(/\.[^.]+$/, '');
-  let m = /(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]*(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/.exec(n);
+  let m =
+    /(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]*(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/.exec(
+      n,
+    );
   if (m) {
     const t = valid(+m[1]!, +m[2]!, +m[3]!, +m[4]!, +m[5]!, +m[6]!);
     if (t !== null) return { time: t, hasTime: true };
@@ -98,7 +101,11 @@ export async function takenAt(file: File): Promise<number> {
   const n = dateFromName(file.name);
   if (n) {
     // A day-only name keeps the file's own time of day when it is the same day.
-    if (!n.hasTime && file.lastModified && new Date(file.lastModified).toDateString() === new Date(n.time).toDateString())
+    if (
+      !n.hasTime &&
+      file.lastModified &&
+      new Date(file.lastModified).toDateString() === new Date(n.time).toDateString()
+    )
       return file.lastModified;
     return n.time;
   }

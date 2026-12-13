@@ -30,8 +30,6 @@ export interface FaceIndex {
   version: number;
   width: number;
   height: number;
-  /** Scanned from the full-size photo (older rows lack this and are told apart by their size). */
-  full?: boolean;
   faces: Face[];
 }
 

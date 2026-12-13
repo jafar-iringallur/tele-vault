@@ -29,7 +29,8 @@ interface Item {
 }
 
 let counter = 0;
-const newId = () => `cluster_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newId = () =>
+  `cluster_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /**
  * Adds faces to clusters. Existing clusters are kept; each new face joins the cluster of its
@@ -49,7 +50,12 @@ export async function clusterFaces(
   for (const ix of indexes) {
     for (const f of ix.faces) {
       if (f.blur <= MIN_BLUR || f.score <= MIN_SCORE) continue;
-      items.push({ id: f.faceID, v: f.embedding, bad: isBad(f, ix.width, ix.height), time: time(ix.fileId) });
+      items.push({
+        id: f.faceID,
+        v: f.embedding,
+        bad: isBad(f, ix.width, ix.height),
+        time: time(ix.fileId),
+      });
     }
   }
   items.sort((a, b) => b.time - a.time);

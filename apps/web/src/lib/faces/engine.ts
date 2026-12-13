@@ -26,7 +26,10 @@ export async function createEngine(
   models: { detector: Uint8Array | string; embedder: Uint8Array | string },
   opts: { providers?: string[] } = {},
 ): Promise<FaceEngine> {
-  const o = { executionProviders: opts.providers ?? ['wasm'], graphOptimizationLevel: 'all' as const };
+  const o = {
+    executionProviders: opts.providers ?? ['wasm'],
+    graphOptimizationLevel: 'all' as const,
+  };
   const det = await ort.InferenceSession.create(models.detector as never, o);
   const emb = await ort.InferenceSession.create(models.embedder as never, o);
 
@@ -45,7 +48,12 @@ export async function createEngine(
         if (!t) continue;
         const crop = warpFace(img, t);
         const e = await emb.run({
-          [emb.inputNames[0]!]: new ort.Tensor('float32', faceTensor(crop), [1, FACE_SIZE, FACE_SIZE, 3]),
+          [emb.inputNames[0]!]: new ort.Tensor('float32', faceTensor(crop), [
+            1,
+            FACE_SIZE,
+            FACE_SIZE,
+            3,
+          ]),
         });
         const vec = l2Normalize(Float32Array.from(e[emb.outputNames[0]!]!.data as Float32Array));
         faces.push({

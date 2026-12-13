@@ -3,16 +3,29 @@ import { dateFromName, exifDate } from './photoDate';
 
 const ymdhms = (t: number) => {
   const d = new Date(t);
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()];
+  return [
+    d.getFullYear(),
+    d.getMonth() + 1,
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+  ];
 };
 
 describe('dateFromName', () => {
   it('reads the common camera and app formats', () => {
     expect(ymdhms(dateFromName('20250927_125022.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
-    expect(ymdhms(dateFromName('IMG_20250927_125022.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
-    expect(ymdhms(dateFromName('PXL_20250927_125022123.jpg')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
+    expect(ymdhms(dateFromName('IMG_20250927_125022.jpg')!.time)).toEqual([
+      2025, 9, 27, 12, 50, 22,
+    ]);
+    expect(ymdhms(dateFromName('PXL_20250927_125022123.jpg')!.time)).toEqual([
+      2025, 9, 27, 12, 50, 22,
+    ]);
     expect(ymdhms(dateFromName('IMG20240410105730.jpg')!.time)).toEqual([2024, 4, 10, 10, 57, 30]);
-    expect(ymdhms(dateFromName('Screenshot_2025-09-27-12-50-22.png')!.time)).toEqual([2025, 9, 27, 12, 50, 22]);
+    expect(ymdhms(dateFromName('Screenshot_2025-09-27-12-50-22.png')!.time)).toEqual([
+      2025, 9, 27, 12, 50, 22,
+    ]);
   });
   it('reads a day-only WhatsApp name', () => {
     const n = dateFromName('IMG-20250919-WA00019.jpg')!;

@@ -1,11 +1,6 @@
 import { askConfirm } from '../../components/dialogs';
 import { MODEL_TOTAL_BYTES } from '../../lib/faces/models';
-import {
-  resetFaces,
-  setFacesEnabled,
-  startFaces,
-  useFaces,
-} from '../../lib/faces/store';
+import { resetFaces, setFacesEnabled, startFaces, useFaces } from '../../lib/faces/store';
 import { useDrive } from '../../lib/drive/store';
 
 export function FacesStatus() {
@@ -13,7 +8,8 @@ export function FacesStatus() {
   if (!enabled) return null;
   let text = '';
   if (phase === 'models') text = `Downloading the face models… ${Math.round(modelProgress * 100)}%`;
-  else if (phase === 'waiting') text = `Waiting for Wi-Fi to scan the rest… ${scanned} of ${total} done`;
+  else if (phase === 'waiting')
+    text = `Waiting for Wi-Fi to scan the rest… ${scanned} of ${total} done`;
   else if (phase === 'scanning') text = `Finding people… ${scanned} of ${total} photos`;
   else if (phase === 'idle' && total > 0) text = `${scanned} photos scanned`;
   if (phase === 'error')
@@ -48,8 +44,8 @@ export function FacesSettings() {
       <h2 className="mb-1 text-sm font-semibold text-sub">People</h2>
       <p className="mb-3 text-sm text-sub">
         Finds the faces in your photos and groups them by person. It all happens on this device:
-        photos are never sent anywhere to be analysed, and the results are encrypted like
-        everything else.
+        photos are never sent anywhere to be analysed, and the results are encrypted like everything
+        else.
       </p>
       <label className="flex cursor-pointer items-center gap-3 py-1">
         <input

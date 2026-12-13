@@ -51,7 +51,12 @@ export function FaceCrop({
   return (
     <div className={`relative aspect-square overflow-hidden rounded-full bg-fill ${className}`}>
       {sharp ? (
-        <img src={sharp} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+        <img
+          src={sharp}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 size-full object-cover"
+        />
       ) : (
         url && style && <img src={url} alt="" draggable={false} style={style} />
       )}

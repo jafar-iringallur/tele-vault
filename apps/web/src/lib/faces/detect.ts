@@ -65,7 +65,10 @@ export function decodeDetections(out: Float32Array, lb: Letterbox): Detection[] 
     const y2 = oy((cy + h / 2) / YOLO_SIZE);
     const landmarks: Point[] = [];
     for (let k = 0; k < 5; k++)
-      landmarks.push({ x: ox(out[i + 5 + 2 * k]! / YOLO_SIZE), y: oy(out[i + 6 + 2 * k]! / YOLO_SIZE) });
+      landmarks.push({
+        x: ox(out[i + 5 + 2 * k]! / YOLO_SIZE),
+        y: oy(out[i + 6 + 2 * k]! / YOLO_SIZE),
+      });
     found.push({ score, box: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, landmarks });
   }
   found.sort((a, b) => b.score - a.score);

@@ -159,13 +159,10 @@ export interface Suggestion {
   score: number;
 }
 
-/** A group's faces, leaving out any read from a small preview (those look alike too easily). */
+/** A group's faces that still have a scan result. */
 const facesOfView = (v: PersonView): Face[] =>
   v.faces
-    .filter((f) => {
-      const ix = indexes.get(f.fileId);
-      return !!ix && !fromPreview(ix);
-    })
+    .filter((f) => indexes.has(f.fileId))
     .map((f) => faceById.get(f.faceID))
     .filter((f): f is Face => !!f);
 
@@ -515,20 +512,14 @@ export async function onUnmeteredNetwork(): Promise<boolean> {
 /** Faces are only ever read from the full-size photo: a 480 px preview is too coarse to tell people apart. */
 const MAX_ORIGINAL = 40_000_000;
 
-/** Results from the old preview-based scan (small photo, no `full` mark) are scanned again. */
-const fromPreview = (ix: FaceIndex) => !ix.full && Math.max(ix.width, ix.height) <= 512;
-
 function todo(): DFile[] {
   const out: DFile[] = [];
   for (const f of Object.values(useDrive.getState().files)) {
     if (f.kind !== 'image' || failed.has(f.id) || !visibleFile(f.id)) continue;
-    const ix = indexes.get(f.id);
-    if (!ix || fromPreview(ix)) out.push(f);
+    if (!indexes.has(f.id)) out.push(f);
   }
-  // Photos with no result yet first, then the old preview-based ones; newest first within each.
-  return out.sort(
-    (a, b) => Number(indexes.has(a.id)) - Number(indexes.has(b.id)) || b.sortTime - a.sortTime,
-  );
+  // Newest photos first.
+  return out.sort((a, b) => b.sortTime - a.sortTime);
 }
 
 /**
@@ -606,7 +597,7 @@ async function clusterPass() {
 async function scanLoop(my: number) {
   const alive = () => run === my && useFaces.getState().enabled;
   const queue = todo();
-  const done = [...indexes.values()].filter((ix) => !fromPreview(ix)).length;
+  const done = indexes.size;
   set({ total: done + queue.length, scanned: done });
   if (queue.length === 0) return set({ phase: 'idle' });
   runner ??= new FaceRunner();
@@ -641,7 +632,7 @@ async function scanLoop(my: number) {
     }
     if (!alive()) return;
     try {
-      const ix = { ...(await runner.index(file.id, blob)), full: true };
+      const ix = await runner.index(file.id, blob);
       if (!alive()) return;
       await install(ix);
       pending++;
@@ -689,7 +680,7 @@ export async function rescanPerson(
     const file = files[i]!;
     try {
       if (file.sizePlain > MAX_ORIGINAL) throw new Error('too large');
-      const ix = { ...(await runner.index(file.id, await readBlob(file))), full: true };
+      const ix = await runner.index(file.id, await readBlob(file));
       await install(ix);
       for (const f of ix.faces) mine.add(f.faceID);
     } catch {
@@ -722,7 +713,7 @@ export async function scanFile(fileId: string): Promise<number> {
   if (file.sizePlain > MAX_ORIGINAL) throw new Error('This photo is too large to scan.');
   runner ??= new FaceRunner();
   await runner.start();
-  const ix = { ...(await runner.index(file.id, await readBlob(file))), full: true };
+  const ix = await runner.index(file.id, await readBlob(file));
   await install(ix);
   await clusterPass();
   void push().catch(() => undefined);
@@ -747,7 +738,7 @@ export async function scanUploaded(fileId: string, file: Blob): Promise<void> {
   try {
     runner ??= new FaceRunner();
     await runner.start();
-    const ix = { ...(await runner.index(fileId, file)), full: true };
+    const ix = await runner.index(fileId, file);
     if (indexes.has(fileId) || !useFaces.getState().enabled) return;
     await install(ix);
     await clusterPass();

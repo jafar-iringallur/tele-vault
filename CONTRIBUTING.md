@@ -23,8 +23,17 @@ See the README for running the app locally.
   `packages/shared/src/constants.ts`.
 - Run `pnpm format` before committing. CI runs `format:check`, lint, typecheck, tests and a build.
 - Prefer small, focused pull requests with a clear description and tests for behaviour changes.
-- Record non-obvious design choices in `docs/decisions.md`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`,
+  `refactor:`, `chore:`) and describe user-visible changes under _Unreleased_ in the changelog.
+- Explain non-obvious design choices in the pull request and, if they affect the format or
+  security model, in `docs/architecture.md`.
 
 ## Reporting bugs and security issues
 
 Open an issue for bugs. For vulnerabilities, follow [SECURITY.md](SECURITY.md) instead.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/) and are listed in
+[CHANGELOG.md](CHANGELOG.md). Maintainers batch changes and tag `vX.Y.Z` on the default branch; the
+tag builds and attaches the signed Android APK. Please do not bump versions in pull requests.

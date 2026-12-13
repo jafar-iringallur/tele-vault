@@ -50,13 +50,16 @@ export function sharpCrop(faceID: string): Promise<string | null> {
   let p = pending.get(faceID);
   if (!p) {
     // One at a time: each needs a full-size download and decode.
-    p = chain.then(() => build(faceID)).then(
-      (u) => {
-        if (u) urls.set(faceID, u);
-        return u;
-      },
-      () => null,
-    ).finally(() => pending.delete(faceID));
+    p = chain
+      .then(() => build(faceID))
+      .then(
+        (u) => {
+          if (u) urls.set(faceID, u);
+          return u;
+        },
+        () => null,
+      )
+      .finally(() => pending.delete(faceID));
     chain = p;
     pending.set(faceID, p);
   }

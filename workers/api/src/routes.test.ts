@@ -648,14 +648,25 @@ describe('face rows', () => {
     got = await call('GET', `/v1/faces?since=${since}`);
     expect(got.json.rows).toHaveLength(1);
     expect(got.json.rows[0].dataEnc).toBe(next);
-    await call('PUT', '/v1/faces', { rows: [{ id: id2, kind: 'person', dataEnc: next, deleted: true }] });
+    await call('PUT', '/v1/faces', {
+      rows: [{ id: id2, kind: 'person', dataEnc: next, deleted: true }],
+    });
     got = await call('GET', `/v1/faces?since=${got.json.nextSince}`);
     expect(got.json.rows[0].deleted).toBe(true);
   });
 
   it('rejects bad rows and unauthenticated calls', async () => {
-    expect((await call('PUT', '/v1/faces', { rows: [{ id: 'x', kind: 'index', dataEnc: 'AA' }] })).status).toBe(400);
-    expect((await call('PUT', '/v1/faces', { rows: [{ id: b64(randomBytes(16)), kind: 'nope', dataEnc: 'AA' }] })).status).toBe(400);
+    expect(
+      (await call('PUT', '/v1/faces', { rows: [{ id: 'x', kind: 'index', dataEnc: 'AA' }] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await call('PUT', '/v1/faces', {
+          rows: [{ id: b64(randomBytes(16)), kind: 'nope', dataEnc: 'AA' }],
+        })
+      ).status,
+    ).toBe(400);
     expect((await call('GET', '/v1/faces?since=0', undefined, null)).status).toBe(401);
     expect((await call('GET', '/v1/faces/model/../../etc')).status).toBe(404);
   });

@@ -22,7 +22,10 @@ const GRAY = 114;
 export function similarity(src: Point[]): { a: number; b: number; tx: number; ty: number } | null {
   const n = src.length;
   const sm = { x: src.reduce((s, p) => s + p.x, 0) / n, y: src.reduce((s, p) => s + p.y, 0) / n };
-  const dm = { x: IDEAL.reduce((s, p) => s + p.x, 0) / n, y: IDEAL.reduce((s, p) => s + p.y, 0) / n };
+  const dm = {
+    x: IDEAL.reduce((s, p) => s + p.x, 0) / n,
+    y: IDEAL.reduce((s, p) => s + p.y, 0) / n,
+  };
   let re = 0;
   let im = 0;
   let varSrc = 0;
@@ -42,7 +45,10 @@ export function similarity(src: Point[]): { a: number; b: number; tx: number; ty
 }
 
 /** Cuts the face out, straightened to 112x112 (bilinear). Missing areas are filled with grey. */
-export function warpFace(img: RgbImage, t: { a: number; b: number; tx: number; ty: number }): Uint8Array {
+export function warpFace(
+  img: RgbImage,
+  t: { a: number; b: number; tx: number; ty: number },
+): Uint8Array {
   const out = new Uint8Array(FACE_SIZE * FACE_SIZE * 3).fill(GRAY);
   const det = t.a * t.a + t.b * t.b;
   for (let y = 0; y < FACE_SIZE; y++) {
@@ -103,14 +109,21 @@ export function blurScore(rgb: Uint8Array, dir: Direction): number {
   const n = FACE_SIZE;
   const gray = new Int32Array(n * n);
   for (let i = 0; i < n * n; i++)
-    gray[i] = Math.min(255, Math.max(0, Math.round(0.299 * rgb[i * 3]! + 0.587 * rgb[i * 3 + 1]! + 0.114 * rgb[i * 3 + 2]!)));
+    gray[i] = Math.min(
+      255,
+      Math.max(
+        0,
+        Math.round(0.299 * rgb[i * 3]! + 0.587 * rgb[i * 3 + 1]! + 0.114 * rgb[i * 3 + 2]!),
+      ),
+    );
   const REMOVE = 56;
   const pc = n + 2 - REMOVE;
   const pr = n + 2;
   const p = new Int32Array(pr * pc);
   const start = dir === 'straight' ? REMOVE / 2 : dir === 'left' ? REMOVE : 0;
   const copy = pc - 2;
-  for (let i = 0; i < n; i++) for (let j = 0; j < copy; j++) p[(i + 1) * pc + (j + 1)] = gray[i * n + j + start]!;
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < copy; j++) p[(i + 1) * pc + (j + 1)] = gray[i * n + j + start]!;
   for (let c = 0; c < copy; c++) {
     p[1 + c] = p[2 * pc + 1 + c]!;
     p[(n + 1) * pc + 1 + c] = p[(n - 1) * pc + 1 + c]!;
@@ -125,7 +138,12 @@ export function blurScore(rgb: Uint8Array, dir: Direction): number {
   let mean = 0;
   for (let i = 0; i < rows; i++)
     for (let j = 0; j < cols; j++) {
-      const v = p[i * pc + j + 1]! + p[(i + 1) * pc + j]! - 4 * p[(i + 1) * pc + j + 1]! + p[(i + 1) * pc + j + 2]! + p[(i + 2) * pc + j + 1]!;
+      const v =
+        p[i * pc + j + 1]! +
+        p[(i + 1) * pc + j]! -
+        4 * p[(i + 1) * pc + j + 1]! +
+        p[(i + 1) * pc + j + 2]! +
+        p[(i + 2) * pc + j + 1]!;
       lap[i * cols + j] = v;
       mean += v;
     }

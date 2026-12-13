@@ -129,7 +129,11 @@ export const syncQuerySchema = z.object({
 const FACE_ROW_B64_MAX = Math.ceil((256 * 1024 * 4) / 3) + 4;
 export const faceRowSchema = z
   .object({
-    id: z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/),
+    id: z
+      .string()
+      .min(8)
+      .max(64)
+      .regex(/^[A-Za-z0-9_-]+$/),
     kind: z.enum(['index', 'person']),
     dataEnc: b64u.min(1).max(FACE_ROW_B64_MAX),
     deleted: z.boolean().optional(),

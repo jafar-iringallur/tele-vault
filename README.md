@@ -21,9 +21,13 @@ between (Cloudflare, Telegram) can read your files, file names or folders.
 
 <sub>Screenshots use generated sample images, not real data.</sub>
 
-- Photo-gallery style drive with folders, search, trash, drag-and-drop upload and a full-screen
-  viewer with previous/next
+- Photo-gallery style drive: folders, search, starred, trash, drag-and-drop upload and a full-screen
+  viewer
+- **People:** faces are found and grouped on your device (nothing is sent anywhere), so you can name
+  them, browse by person and search by name
+- Share links with an expiry and optional password, plus password locks for the app and for folders
 - Separate phone and desktop interfaces, light and dark themes, installable as a PWA
+- [Android app](#android-app) with automatic camera backup
 - One Cloudflare Worker serves the app and the API, so there is nothing else to host
 - Runs on the free tiers of Cloudflare and Telegram
 - Single user per deployment: you deploy your own copy and nobody else shares it
@@ -36,6 +40,7 @@ between (Cloudflare, Telegram) can read your files, file names or folders.
 - [How it works](#how-it-works)
 - [Deploy your own](#deploy-your-own)
 - [First run](#first-run)
+- [Android app](#android-app)
 - [Local development](#local-development)
 - [Configuration reference](#configuration-reference)
 - [Security](#security)
@@ -155,6 +160,13 @@ minutes of inactivity and on every refresh.
 
 Only one vault can exist per deployment. Once created, the setup endpoints refuse further requests.
 
+## Android app
+
+A signed APK is attached to every [release](https://github.com/jafar-iringallur/tele-vault/releases/latest)
+(`TeleVault.apk`). It is the same web app in a native shell, with camera backup and a share target
+added. On first start it asks for the address of your deployment. Build instructions are in
+[apps/android](apps/android/README.md).
+
 ## Local development
 
 Requirements: Node 20+ and [pnpm](https://pnpm.io/installation).
@@ -230,12 +242,14 @@ in [SECURITY.md](SECURITY.md).
   is built for photos and documents first.
 - Downloads and previews are buffered in memory in the browser, which limits practical file size
   on phones.
-- One vault (one user) per deployment. There is no sharing.
+- One vault (one user) per deployment. Share links give read access to chosen files, not a second login.
+- Face recognition runs in the browser and downloads its models on first use, so it is
+  off until you turn it on in Settings, and it scans only on Wi-Fi.
 - Workers free plan: 100,000 requests per day. Normal personal use is far below that.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Notable changes are listed in the [changelog](CHANGELOG.md).
 
 ## License
 
