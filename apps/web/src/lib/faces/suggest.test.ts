@@ -14,7 +14,7 @@ const face = (id: string, v: number[]): Face => ({
 const group = (key: string, name: string, v: number[]): SuggestGroup => ({
   key,
   name,
-  faces: [face(`${key}_1`, v), face(`${key}_2`, v)],
+  faces: [face(`${key}_1`, v), face(`${key}_2`, v), face(`${key}_3`, v)],
 });
 
 describe('suggestPairs', () => {
@@ -25,7 +25,7 @@ describe('suggestPairs', () => {
       group('c', '', [0.6, 0.8, 0]),
       group('d', '', [0, 0, 1]),
     ]);
-    expect(out.map((p) => `${p.a}${p.b}`)).toEqual(['ab', 'bc', 'ac']);
+    expect(out.map((p) => `${p.a}${p.b}`)).toEqual(['ab', 'bc']);
     expect(out[0]!.score).toBeGreaterThan(out[1]!.score);
   });
 
@@ -39,6 +39,21 @@ describe('suggestPairs', () => {
     expect(suggestPairs([group('a', 'Sam', [1, 0, 0]), group('b', '', [1, 0.05, 0])])).toHaveLength(
       1,
     );
+  });
+
+  it('needs three clear faces in each group', () => {
+    const small: SuggestGroup = {
+      key: 's',
+      name: '',
+      faces: [face('s_1', [1, 0, 0]), face('s_2', [1, 0, 0])],
+    };
+    expect(suggestPairs([small, group('a', '', [1, 0, 0])])).toEqual([]);
+  });
+
+  it('asks for more when the bar is raised', () => {
+    const gs = [group('a', '', [1, 0, 0]), group('b', '', [0.8, 0.6, 0])];
+    expect(suggestPairs(gs)).toHaveLength(1);
+    expect(suggestPairs(gs, 0.9)).toEqual([]);
   });
 
   it('ignores groups with no clear face', () => {

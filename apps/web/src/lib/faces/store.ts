@@ -131,6 +131,8 @@ async function loadLocal() {
 
 /** Pairs the user said are different people: each side is a few of its best faces. Per device. */
 let notSame: [string[], string[]][] = [];
+/** How alike the pairs the user answered were, so the bar follows their answers. */
+let answers: { no: number[]; yes: number[] } = { no: [], yes: [] };
 
 async function loadNotSame() {
   notSame = [];
@@ -157,8 +159,15 @@ export interface Suggestion {
   score: number;
 }
 
+/** A group's faces, leaving out any read from a small preview (those look alike too easily). */
 const facesOfView = (v: PersonView): Face[] =>
-  v.faces.map((f) => faceById.get(f.faceID)).filter((f): f is Face => !!f);
+  v.faces
+    .filter((f) => {
+      const ix = indexes.get(f.fileId);
+      return !!ix && !fromPreview(ix);
+    })
+    .map((f) => faceById.get(f.faceID))
+    .filter((f): f is Face => !!f);
 
 /** Groups that might be the same person, for the card at the top of People. */
 export function findSuggestions(people: PersonView[]): Suggestion[] {
@@ -179,13 +188,14 @@ export function findSuggestions(people: PersonView[]): Suggestion[] {
         (x.some((f) => sb.has(f)) && y.some((f) => sa.has(f))),
     );
     if (!no) out.push({ id: `${pr.a}|${pr.b}`, a, b, score: pr.score });
-    if (out.length >= 12) break;
+    if (out.length >= 8) break;
   }
   return out;
 }
 
 /** "No, different people": never suggest this pair again. */
 export async function dismissSuggestion(s: Suggestion): Promise<void> {
+  answers.no.push(s.score);
   notSame.push([anchorsOf(facesOfView(s.a)), anchorsOf(facesOfView(s.b))]);
   await saveNotSame();
   set((st) => ({ version: st.version + 1 }));
@@ -193,6 +203,8 @@ export async function dismissSuggestion(s: Suggestion): Promise<void> {
 
 /** "Yes, same person": joins the two groups (the named or bigger one stays). */
 export async function acceptSuggestion(s: Suggestion): Promise<string> {
+  answers.yes.push(s.score);
+  await saveNotSame();
   const [into, from] =
     s.a.name && !s.b.name
       ? [s.a, s.b]
@@ -792,6 +804,7 @@ export async function resetFaces(): Promise<void> {
   faceById = new Map();
   clusters = [];
   notSame = [];
+  answers = { no: [], yes: [] };
   failed.clear();
   loaded = true;
   set({ people: [], scanned: 0, total: 0, phase: 'off' });
@@ -807,6 +820,7 @@ onLock(() => {
   faceById = new Map();
   clusters = [];
   notSame = [];
+  answers = { no: [], yes: [] };
   failed.clear();
   loaded = false;
   set({ people: [], phase: useFaces.getState().enabled ? 'idle' : 'off', scanned: 0, total: 0 });

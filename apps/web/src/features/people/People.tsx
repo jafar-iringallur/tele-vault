@@ -76,7 +76,10 @@ function SuggestionCards({ items }: { items: Suggestion[] }) {
       >
         {items.map((s) => (
           <div key={s.id} className="w-full flex-none snap-center rounded-3xl bg-paper2 p-4">
-            <div className="mb-3 text-[15px] font-semibold">Are these the same person?</div>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <span className="text-[15px] font-semibold">Are these the same person?</span>
+              <span className="text-xs text-sub">Match {Math.round(s.score * 100)}%</span>
+            </div>
             <div className="flex items-start gap-4">
               {side(s.a)}
               {side(s.b)}
