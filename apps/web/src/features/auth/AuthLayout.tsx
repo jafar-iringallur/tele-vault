@@ -67,8 +67,8 @@ export function AuthLayout({
           </div>
           <Art className="mx-auto my-2 h-36" />
         </div>
-        <div className="safe-bottom -mt-2 flex flex-1 flex-col rounded-t-[28px] bg-bg px-6 pt-7 pb-8">
-          <h1 className="text-[26px] leading-8 font-bold">{title}</h1>
+        <div className="safe-bottom -mt-2 flex flex-1 flex-col rounded-t-[36px] bg-bg px-6 pt-7 pb-8">
+          <h1 className="text-[30px] leading-9 font-extrabold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-1 mb-5 text-sm text-sub">{subtitle}</p>}
           <div className={subtitle ? '' : 'mt-5'}>{children}</div>
         </div>
@@ -78,7 +78,7 @@ export function AuthLayout({
 
   return (
     <main className="flex min-h-full items-center justify-center p-6">
-      <div className="grid min-h-[620px] w-full max-w-[1080px] grid-cols-[1fr_1fr] overflow-hidden rounded-[28px] bg-paper shadow-[var(--shadow-menu)]">
+      <div className="grid min-h-[620px] w-full max-w-[1080px] grid-cols-[1fr_1fr] overflow-hidden rounded-[36px] bg-paper shadow-[var(--shadow-menu)]">
         <section className="relative flex flex-col overflow-hidden bg-gradient-to-br from-[var(--brand-from)] to-[var(--brand-to)] p-12 text-white">
           <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Logo size={34} inverted /> TeleVault
@@ -103,7 +103,7 @@ export function AuthLayout({
           </div>
         </section>
         <section className="flex flex-col justify-center px-14 py-12">
-          <h1 className="text-[30px] leading-9 font-bold tracking-tight">{title}</h1>
+          <h1 className="text-[34px] leading-10 font-extrabold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-1 mb-6 text-sm text-sub">{subtitle}</p>}
           <div className={subtitle ? '' : 'mt-6'}>{children}</div>
         </section>

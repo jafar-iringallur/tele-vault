@@ -46,29 +46,33 @@ export function MobileShell() {
         <button
           aria-label="Add"
           onClick={() => setAdding(true)}
-          className="fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-white shadow-[var(--shadow-menu)] active:scale-95"
+          className="fixed right-4 bottom-[calc(92px+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-[var(--shadow-menu)] active:scale-95"
         >
           <Icon name="add" size={30} />
         </button>
       )}
 
-      <nav
-        aria-label="Primary"
-        className="safe-bottom z-30 flex flex-none border-t border-stroke bg-paper"
-      >
-        {TABS.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              `flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium ${isActive ? 'text-accent' : 'text-faint'}`
-            }
-          >
-            <Icon name={t.icon} size={24} />
-            {t.label}
-          </NavLink>
-        ))}
+      <nav aria-label="Primary" className="safe-bottom z-30 flex-none px-4 pt-1 pb-3">
+        <div className="flex items-center justify-around rounded-full border border-stroke-faint bg-paper p-1.5 shadow-[var(--shadow-menu)]">
+          {TABS.map((t) => (
+            <NavLink
+              key={t.to}
+              to={t.to}
+              end={t.end}
+              aria-label={t.label}
+              className={({ isActive }) =>
+                `flex h-12 items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors ${isActive ? 'bg-accentsoft px-4 text-accent' : 'w-12 text-faint'}`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon name={t.icon} size={23} />
+                  {isActive && t.label}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
       </nav>
 
       <input

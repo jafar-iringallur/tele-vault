@@ -25,7 +25,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title ?? 'Actions'}
-        className="sheet-up safe-bottom flex max-h-[85vh] w-full flex-col rounded-t-[28px] bg-paper px-4 text-ink pt-3 pb-4"
+        className="sheet-up safe-bottom flex max-h-[85vh] w-full flex-col rounded-t-[32px] border-t border-stroke-faint bg-paper px-4 text-ink pt-3 pb-4"
       >
         <div className="mx-auto mb-3 h-1 w-10 flex-none rounded-full bg-fill-muted" />
         {title && <h2 className="mb-2 truncate px-2 text-lg font-semibold">{title}</h2>}
@@ -51,7 +51,7 @@ export function SheetItem({
   return (
     <button
       onClick={onClick}
-      className={`flex h-14 w-full items-center gap-4 rounded-2xl px-3 text-left text-base font-medium active:bg-fill-hover ${danger ? 'text-danger' : ''}`}
+      className={`flex h-14 w-full items-center gap-4 rounded-full px-4 text-left text-base font-medium active:bg-fill-hover ${danger ? 'text-danger' : ''}`}
     >
       {icon && <Icon name={icon} size={24} className={danger ? '' : 'text-sub'} />}
       <span className="flex-1">{label}</span>

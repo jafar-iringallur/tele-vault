@@ -75,7 +75,10 @@ function SuggestionCards({ items }: { items: Suggestion[] }) {
         }}
       >
         {items.map((s) => (
-          <div key={s.id} className="w-full flex-none snap-center rounded-3xl bg-paper2 p-4">
+          <div
+            key={s.id}
+            className="w-full flex-none snap-center rounded-[28px] border border-stroke-faint bg-paper p-5"
+          >
             <div className="mb-3 flex items-baseline justify-between gap-2">
               <span className="text-[15px] font-semibold">Are these the same person?</span>
               <span className="text-xs text-sub">Match {Math.round(s.score * 100)}%</span>
@@ -147,7 +150,7 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
         </div>
         {enabled && people.length > 0 && (
           <div className={`px-4 pb-2 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
-            <label className="flex h-11 items-center gap-3 rounded-2xl bg-search px-4">
+            <label className="flex h-11 items-center gap-3 rounded-full bg-search px-5">
               <Icon name="search" size={20} className="text-faint" />
               <input
                 className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
@@ -426,12 +429,12 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-auto pb-28">
-        <div className="grid grid-cols-3 gap-0.5 md:grid-cols-5 lg:grid-cols-6">
+        <div className="grid grid-cols-3 gap-1 px-3 md:grid-cols-5 lg:grid-cols-6">
           {photos.map((f) => (
             <FileTile
               key={f.id}
               file={f}
-              radius="rounded-none"
+              radius="rounded-[14px]"
               selected={sel.has(f.id)}
               selecting={selecting}
               onOpen={() => setOpen(f.id)}

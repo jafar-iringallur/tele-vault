@@ -179,12 +179,12 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
                     {g.label ?? 'Files'}
                   </h2>
                 )}
-                <div className="grid grid-cols-3 gap-0.5">
+                <div className="grid grid-cols-3 gap-1 px-3">
                   {g.files.map((f) => (
                     <FileTile
                       key={f.id}
                       file={f}
-                      radius="rounded-none"
+                      radius="rounded-[14px]"
                       selected={v.sel.has(f.id)}
                       selecting={selecting}
                       onOpen={() => void v.open({ kind: 'file', item: f })}

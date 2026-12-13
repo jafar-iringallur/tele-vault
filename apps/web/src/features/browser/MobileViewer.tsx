@@ -120,7 +120,11 @@ export function MobileViewer({
         className={`safe-top absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 to-transparent transition-opacity ${showBars ? '' : 'pointer-events-none opacity-0'}`}
       >
         <div className="flex h-14 items-center gap-1 px-2">
-          <button className="icon-btn !text-white" aria-label="Close" onClick={onClose}>
+          <button
+            className="icon-btn !bg-black/35 !text-white backdrop-blur"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <Icon name="back" />
           </button>
           <div className="min-w-0 flex-1 px-1">
@@ -130,7 +134,7 @@ export function MobileViewer({
             </div>
           </div>
           <button
-            className={`icon-btn !text-white ${file.favorite ? '!text-amber-300' : ''}`}
+            className={`icon-btn !bg-black/35 !text-white backdrop-blur ${file.favorite ? '!text-amber-300' : ''}`}
             aria-label={file.favorite ? 'Remove from starred' : 'Add to starred'}
             aria-pressed={file.favorite}
             onClick={() => void setStarred([file.id], !file.favorite)}
@@ -138,7 +142,7 @@ export function MobileViewer({
             <Icon name={file.favorite ? 'star' : 'starOutline'} />
           </button>
           <button
-            className="icon-btn !text-white"
+            className="icon-btn !bg-black/35 !text-white backdrop-blur"
             aria-label="More actions"
             onClick={() => setActions(true)}
           >

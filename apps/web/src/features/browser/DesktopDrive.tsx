@@ -302,7 +302,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
                 {(g.label || v.subFolders.length > 0) && (
                   <h2 className="mb-2 text-[15px] font-semibold text-sub">{g.label ?? 'Files'}</h2>
                 )}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-1">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2">
                   {g.files.map((f) => {
                     const e: Entry = { kind: 'file', item: f };
                     return (

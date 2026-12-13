@@ -57,14 +57,14 @@ export function Menu({
       ref={ref}
       role="menu"
       style={pos}
-      className="pop fixed z-[60] min-w-56 rounded-2xl bg-paper2 py-2 text-ink shadow-[var(--shadow-menu)]"
+      className="pop fixed z-[60] min-w-60 rounded-3xl border border-stroke-faint bg-paper2 p-2 text-ink shadow-[var(--shadow-menu)]"
     >
       {items.map((it) => (
         <div key={it.label}>
           {it.dividerBefore && <hr className="border-line my-2" />}
           <button
             role="menuitem"
-            className={`flex h-10 w-full items-center gap-4 px-4 text-left text-sm hover:bg-fill-hover ${it.danger ? 'text-danger' : ''}`}
+            className={`flex h-11 w-full items-center gap-3.5 rounded-2xl px-3.5 text-left text-sm font-medium hover:bg-fill-hover ${it.danger ? 'text-danger' : ''}`}
             onClick={() => {
               onClose();
               it.onClick();

@@ -6,8 +6,8 @@
 :root {
   --bg: #ffffff;
   --paper: #ffffff;
-  --paper2: #f6f6f8;
-  --search: #f1f1f4;
+  --paper2: #f4f3f9;
+  --search: #f0eff6;
   --ink: #000000;
   --sub: rgb(0 0 0 / 0.6);
   --faint: rgb(0 0 0 / 0.45);
@@ -32,10 +32,10 @@
   color-scheme: light;
 }
 :root.dark {
-  --bg: #000000;
-  --paper: #1b1b1b;
-  --paper2: #252525;
-  --search: #1b1b1b;
+  --bg: #0a0a0d;
+  --paper: #131318;
+  --paper2: #1c1c23;
+  --search: #131318;
   --ink: #ffffff;
   --sub: rgb(255 255 255 / 0.7);
   --faint: rgb(255 255 255 / 0.5);
@@ -44,8 +44,8 @@
   --fill-hover: rgb(255 255 255 / 0.14);
   --stroke: rgb(255 255 255 / 0.16);
   --stroke-faint: rgb(255 255 255 / 0.1);
-  --accent: #8a84ff;
-  --accent-dark: #6f69f0;
+  --accent: #8b7cff;
+  --accent-dark: #7567f0;
   --accent-light: #a8a3ff;
   --accent-fg: #ffffff;
   --accent-soft: rgb(138 132 255 / 0.2);
@@ -69,6 +69,8 @@
   --color-fill: var(--fill);
   --color-fillhover: var(--fill-hover);
   --color-stroke: var(--stroke);
+  --color-stroke-faint: var(--stroke-faint);
+  --color-fill-hover: var(--fill-hover);
   --color-accent: var(--accent);
   --color-accentsoft: var(--accent-soft);
   --color-danger: var(--danger);
@@ -118,9 +120,9 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    height: 44px;
-    padding: 0 1.4rem;
-    border-radius: 12px;
+    height: 46px;
+    padding: 0 1.5rem;
+    border-radius: 999px;
     border: 0;
     background: var(--fill-hover);
     color: var(--ink);
@@ -184,7 +186,7 @@
   /* ---- text and surfaces ---- */
   .card {
     background: var(--paper);
-    border-radius: 20px;
+    border-radius: 26px;
   }
   .muted {
     color: var(--sub);
@@ -215,7 +217,7 @@
     height: 56px;
     padding: 20px 16px 0;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 16px;
     background: var(--fill);
     font-size: 16px;
     color: var(--ink);
@@ -248,6 +250,7 @@
 
   /* ---- gallery tiles ---- */
   .tile {
+    border-radius: 14px;
     position: relative;
     overflow: hidden;
     aspect-ratio: 1;
@@ -261,7 +264,7 @@
   }
   .tile[data-selected='true'] {
     transform: scale(0.86);
-    border-radius: 14px;
+    border-radius: 18px;
     outline: 3px solid var(--accent);
     outline-offset: -3px;
   }
