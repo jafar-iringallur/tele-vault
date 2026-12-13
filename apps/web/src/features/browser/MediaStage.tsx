@@ -88,8 +88,10 @@ export const MediaStage = forwardRef<
     onScale?: (s: number) => void;
     onTap?: () => void;
     resolver?: Resolver;
+    /** Face boxes and the like, drawn over an image. */
+    overlay?: React.ReactNode;
   }
->(function MediaStage({ file, mobile, onScale, onTap, resolver }, zoomRef) {
+>(function MediaStage({ file, mobile, onScale, onTap, resolver, overlay }, zoomRef) {
   const tooBig =
     file.sizePlain > PREVIEW_MAX_BYTES && file.kind !== 'video' && file.kind !== 'audio';
   const can = isPreviewable(file) && !tooBig;
@@ -145,6 +147,7 @@ export const MediaStage = forwardRef<
             src={shown}
             alt={file.name}
             blurred={!src.url}
+            overlay={overlay}
             onScale={onScale}
             onTap={onTap}
           />

@@ -123,6 +123,7 @@ export const cache = {
     void tx.objectStore('faces').clear();
     void tx.objectStore('kv').delete('facesRev');
     void tx.objectStore('kv').delete('fclusters');
+    void tx.objectStore('kv').delete('fnotsame');
     await tx.done;
   },
   /** Wipe the mirror (log out of the vault on this device). */
@@ -133,6 +134,7 @@ export const cache = {
     void tx.objectStore('faces').clear();
     void tx.objectStore('kv').delete('facesRev');
     void tx.objectStore('kv').delete('fclusters');
+    void tx.objectStore('kv').delete('fnotsame');
     void tx.objectStore('folders').clear();
     void tx.objectStore('files').clear();
     void tx.objectStore('kv').delete('rev');

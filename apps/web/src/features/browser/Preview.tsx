@@ -8,6 +8,8 @@ import type { DFile } from '../../lib/drive/store';
 import { formatBytes } from '../../lib/format';
 import { prefetch } from '../../lib/preview';
 import { downloadToDevice } from '../../lib/transfers';
+import { useNavigate } from 'react-router-dom';
+import { usePhotoPeople } from '../people/PhotoPeople';
 import { MediaStage } from './MediaStage';
 
 const btn = 'icon-btn !text-white hover:!bg-white/15';
@@ -21,6 +23,7 @@ export function Preview({
   onRename,
   onMove,
   onShare,
+  highlightKey,
 }: {
   files: DFile[];
   id: string;
@@ -29,13 +32,25 @@ export function Preview({
   onRename: (file: DFile) => void;
   onMove: (file: DFile) => void;
   onShare: (file: DFile) => void;
+  /** Show this person's faces on each photo (opened from their page). */
+  highlightKey?: string;
 }) {
+  const navigate = useNavigate();
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
   const [dir, setDir] = useState<'next' | 'prev'>('next');
   const [scale, setScale] = useState(1);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const zoom = useRef<ZoomHandle>(null);
+  const people = usePhotoPeople(files[files.findIndex((f) => f.id === id)], {
+    highlightKey,
+    mobile: false,
+    onOpenPhoto: (fileId, key) =>
+      files.some((f) => f.id === fileId)
+        ? onChange(fileId)
+        : navigate(`/people/${key}?open=${fileId}`),
+    onOpenPerson: (key) => navigate(`/people/${key}`),
+  });
 
   const go = useCallback(
     (delta: number) => {
@@ -98,6 +113,7 @@ export function Preview({
   if (!file) return null;
   const isImage = file.kind === 'image';
   const items: MenuItem[] = [
+    ...people.actions.map((a) => ({ label: a.label, icon: a.icon, onClick: a.onClick })),
     {
       label: file.favorite ? 'Remove from starred' : 'Add to starred',
       icon: file.favorite ? 'starOutline' : 'star',
@@ -187,34 +203,43 @@ export function Preview({
         </button>
       </div>
 
-      <div className="relative min-h-0 flex-1">
-        <div
-          key={file.id}
-          className={`${dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center`}
-        >
-          <MediaStage ref={zoom} file={file} onScale={setScale} onTap={onClose} />
-        </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1">
+          <div
+            key={file.id}
+            className={`${dir === 'next' ? 'slide-next' : 'slide-prev'} flex h-full w-full items-center justify-center`}
+          >
+            <MediaStage
+              ref={zoom}
+              file={file}
+              overlay={people.overlay}
+              onScale={setScale}
+              onTap={onClose}
+            />
+          </div>
 
-        {index > 0 && (
-          <button
-            className="absolute top-1/2 left-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
-            aria-label="Previous file"
-            title="Previous (←)"
-            onClick={() => go(-1)}
-          >
-            <Icon name="left" size={28} />
-          </button>
-        )}
-        {index < files.length - 1 && (
-          <button
-            className="absolute top-1/2 right-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
-            aria-label="Next file"
-            title="Next (→)"
-            onClick={() => go(1)}
-          >
-            <Icon name="right" size={28} />
-          </button>
-        )}
+          {index > 0 && (
+            <button
+              className="absolute top-1/2 left-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
+              aria-label="Previous file"
+              title="Previous (←)"
+              onClick={() => go(-1)}
+            >
+              <Icon name="left" size={28} />
+            </button>
+          )}
+          {index < files.length - 1 && (
+            <button
+              className="absolute top-1/2 right-3 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/75"
+              aria-label="Next file"
+              title="Next (→)"
+              onClick={() => go(1)}
+            >
+              <Icon name="right" size={28} />
+            </button>
+          )}
+        </div>
+        {people.panel}
       </div>
 
       {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}

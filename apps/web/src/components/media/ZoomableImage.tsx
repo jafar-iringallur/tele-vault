@@ -26,10 +26,13 @@ export const ZoomableImage = forwardRef<
     /** A single tap or click that was not a drag or the first half of a double tap. */
     onTap?: () => void;
     blurred?: boolean;
+    /** Drawn over the picture and moved and zoomed with it (face boxes). Its box is the picture. */
+    overlay?: React.ReactNode;
   }
->(function ZoomableImage({ src, alt, onScale, onTap, blurred }, ref) {
+>(function ZoomableImage({ src, alt, onScale, onTap, blurred, overlay }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
+  const ov = useRef<HTMLDivElement>(null);
   const st = useRef({ s: 1, x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{
@@ -53,6 +56,17 @@ export const ZoomableImage = forwardRef<
     const { s, x, y } = st.current;
     el.style.transition = animate ? 'transform 0.22s ease' : 'none';
     el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${s})`;
+    const o = ov.current;
+    if (o) {
+      // The overlay sits exactly on the picture and follows it.
+      o.style.left = `${el.offsetLeft}px`;
+      o.style.top = `${el.offsetTop}px`;
+      o.style.width = `${el.offsetWidth}px`;
+      o.style.height = `${el.offsetHeight}px`;
+      o.style.transition = el.style.transition;
+      o.style.transform = el.style.transform;
+      o.style.setProperty('--zs', String(s));
+    }
     if (box.current) box.current.style.cursor = s > 1 ? 'grab' : 'zoom-in';
   }, []);
 
@@ -241,10 +255,27 @@ export const ZoomableImage = forwardRef<
 
   useEffect(() => () => clearTimeout(tapTimer.current), []);
 
+  // Keep the overlay on the picture when the window or the picture's size changes.
+  useEffect(() => {
+    const b = box.current;
+    const el = img.current;
+    if (!b || !el || !overlay) return;
+    const ro = new ResizeObserver(() => apply());
+    ro.observe(b);
+    ro.observe(el);
+    const onLoad = () => apply();
+    el.addEventListener('load', onLoad);
+    apply();
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('load', onLoad);
+    };
+  }, [overlay, apply, src]);
+
   return (
     <div
       ref={box}
-      className="flex h-full w-full touch-none items-center justify-center overflow-hidden select-none"
+      className="relative flex h-full w-full touch-none items-center justify-center overflow-hidden select-none"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -258,6 +289,11 @@ export const ZoomableImage = forwardRef<
         draggable={false}
         className={`max-h-full max-w-full object-contain will-change-transform ${blurred ? 'scale-100 blur-[2px]' : ''}`}
       />
+      {overlay && (
+        <div ref={ov} className="pointer-events-none absolute will-change-transform">
+          {overlay}
+        </div>
+      )}
     </div>
   );
 });

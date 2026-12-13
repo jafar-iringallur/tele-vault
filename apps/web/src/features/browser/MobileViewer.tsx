@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { askConfirm } from '../../components/dialogs';
 import { Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -6,6 +7,7 @@ import { setStarred, trashFile } from '../../lib/drive/actions';
 import type { DFile } from '../../lib/drive/store';
 import { prefetch } from '../../lib/preview';
 import { canSendCopy, downloadToDevice, sendCopies } from '../../lib/transfers';
+import { usePhotoPeople } from '../people/PhotoPeople';
 import { MediaStage } from './MediaStage';
 
 /**
@@ -20,6 +22,7 @@ export function MobileViewer({
   onRename,
   onMove,
   onShare,
+  highlightKey,
 }: {
   files: DFile[];
   id: string;
@@ -28,7 +31,10 @@ export function MobileViewer({
   onRename: (file: DFile) => void;
   onMove: (file: DFile) => void;
   onShare: (file: DFile) => void;
+  /** Show this person's faces on each photo (opened from their page). */
+  highlightKey?: string;
 }) {
+  const navigate = useNavigate();
   const index = files.findIndex((f) => f.id === id);
   const file = files[index];
   const [dir, setDir] = useState<'next' | 'prev'>('next');
@@ -36,6 +42,15 @@ export function MobileViewer({
   const [actions, setActions] = useState(false);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const zoomed = useRef(false);
+  const people = usePhotoPeople(files[files.findIndex((f) => f.id === id)], {
+    highlightKey,
+    mobile: true,
+    onOpenPhoto: (fileId, key) =>
+      files.some((f) => f.id === fileId)
+        ? onChange(fileId)
+        : navigate(`/people/${key}?open=${fileId}`),
+    onOpenPerson: (key) => navigate(`/people/${key}`),
+  });
   const start = useRef<{ x: number; y: number; axis: 'x' | 'y' | null } | null>(null);
 
   const go = useCallback(
@@ -177,6 +192,7 @@ export function MobileViewer({
           <MediaStage
             file={file}
             mobile
+            overlay={people.overlay}
             onScale={(s) => {
               zoomed.current = s > 1.02;
               if (zoomed.current) setChrome(false);
@@ -186,8 +202,21 @@ export function MobileViewer({
         </div>
       </div>
 
+      {people.panel}
+
       {actions && (
         <Sheet title={file.name} onClose={() => setActions(false)}>
+          {people.actions.map((a) => (
+            <SheetItem
+              key={a.label}
+              icon={a.icon}
+              label={a.label}
+              onClick={() => {
+                setActions(false);
+                a.onClick();
+              }}
+            />
+          ))}
           <SheetItem
             icon="download"
             label="Download"

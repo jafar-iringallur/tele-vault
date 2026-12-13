@@ -9,9 +9,10 @@ import { readBlob } from '../preview';
 import { onLock, requireKeys } from '../session';
 import { clusterFaces, type Cluster } from './cluster';
 import { iou } from './math';
+import { anchorsOf, suggestPairs } from './suggest';
 import { FaceRunner } from './runner';
 import { packIndex, packPerson, unpackIndex, unpackPerson, type Person } from './serialize';
-import { FACE_INDEX_VERSION, type Face, type FaceIndex } from './types';
+import { FACE_INDEX_VERSION, type Box, type Face, type FaceIndex } from './types';
 
 // ---- settings (per device) -------------------------------------------------------------------
 
@@ -114,6 +115,7 @@ async function loadLocal() {
       // an unreadable row is skipped and rebuilt by the next scan
     }
   }
+  await loadNotSame();
   const sealed = await cache.getKv<string>('fclusters');
   clusters = [];
   if (sealed) {
@@ -125,8 +127,88 @@ async function loadLocal() {
   }
 }
 
+// ---- "are these the same person?" suggestions ---------------------------------------------------
+
+/** Pairs the user said are different people: each side is a few of its best faces. Per device. */
+let notSame: [string[], string[]][] = [];
+
+async function loadNotSame() {
+  notSame = [];
+  const sealed = await cache.getKv<string>('fnotsame');
+  if (!sealed) return;
+  try {
+    notSame = JSON.parse(new TextDecoder().decode(await openRow('notsame', sealed)));
+  } catch {
+    notSame = [];
+  }
+}
+
+async function saveNotSame() {
+  await cache.setKv(
+    'fnotsame',
+    await sealRow('notsame', new TextEncoder().encode(JSON.stringify(notSame))),
+  );
+}
+
+export interface Suggestion {
+  id: string;
+  a: PersonView;
+  b: PersonView;
+  score: number;
+}
+
+const facesOfView = (v: PersonView): Face[] =>
+  v.faces.map((f) => faceById.get(f.faceID)).filter((f): f is Face => !!f);
+
+/** Groups that might be the same person, for the card at the top of People. */
+export function findSuggestions(people: PersonView[]): Suggestion[] {
+  const shown = people.filter((p) => !p.hidden);
+  const byKey = new Map(shown.map((p) => [p.key, p]));
+  const pairs = suggestPairs(
+    shown.map((p) => ({ key: p.key, name: p.name, faces: facesOfView(p) })),
+  );
+  const out: Suggestion[] = [];
+  for (const pr of pairs) {
+    const a = byKey.get(pr.a)!;
+    const b = byKey.get(pr.b)!;
+    const sa = new Set(a.faces.map((f) => f.faceID));
+    const sb = new Set(b.faces.map((f) => f.faceID));
+    const no = notSame.some(
+      ([x, y]) =>
+        (x.some((f) => sa.has(f)) && y.some((f) => sb.has(f))) ||
+        (x.some((f) => sb.has(f)) && y.some((f) => sa.has(f))),
+    );
+    if (!no) out.push({ id: `${pr.a}|${pr.b}`, a, b, score: pr.score });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+/** "No, different people": never suggest this pair again. */
+export async function dismissSuggestion(s: Suggestion): Promise<void> {
+  notSame.push([anchorsOf(facesOfView(s.a)), anchorsOf(facesOfView(s.b))]);
+  await saveNotSame();
+  set((st) => ({ version: st.version + 1 }));
+}
+
+/** "Yes, same person": joins the two groups (the named or bigger one stays). */
+export async function acceptSuggestion(s: Suggestion): Promise<string> {
+  const [into, from] =
+    s.a.name && !s.b.name
+      ? [s.a, s.b]
+      : s.b.name && !s.a.name
+        ? [s.b, s.a]
+        : s.a.fileIds.length >= s.b.fileIds.length
+          ? [s.a, s.b]
+          : [s.b, s.a];
+  return mergePeople(from, into);
+}
+
 async function saveClusters() {
-  await cache.setKv('fclusters', await sealRow('clusters', new TextEncoder().encode(JSON.stringify(clusters))));
+  await cache.setKv(
+    'fclusters',
+    await sealRow('clusters', new TextEncoder().encode(JSON.stringify(clusters))),
+  );
 }
 
 // ---- sync ------------------------------------------------------------------------------------
@@ -139,7 +221,13 @@ async function pull() {
     const recs: FaceRowRec[] = [];
     for (const r of page.rows) {
       if (dirty.has(r.id)) continue; // our newer local change wins; it is uploaded next
-      const rec: FaceRowRec = { id: r.id, kind: r.kind, data: r.dataEnc, deleted: r.deleted, dirty: 0 };
+      const rec: FaceRowRec = {
+        id: r.id,
+        kind: r.kind,
+        data: r.dataEnc,
+        deleted: r.deleted,
+        dirty: 0,
+      };
       recs.push(rec);
       try {
         if (r.deleted) {
@@ -170,7 +258,9 @@ function push(): Promise<void> {
           part.push(r);
           bytes += r.data.length;
         }
-        await api.facesPut(part.map((r) => ({ id: r.id, kind: r.kind, dataEnc: r.data, deleted: r.deleted })));
+        await api.facesPut(
+          part.map((r) => ({ id: r.id, kind: r.kind, dataEnc: r.data, deleted: r.deleted })),
+        );
         await cache.putFaceRows(part.map((r) => ({ ...r, dirty: 0 as const })));
       }
     } finally {
@@ -202,7 +292,8 @@ function visibleFile(id: string): DFile | null {
 }
 
 const fileOf = (faceID: string) => faceID.slice(0, faceID.indexOf('_'));
-const quality = (f: Face) => Math.min(f.blur, 400) * f.score * Math.sqrt(f.box.width * f.box.height);
+const quality = (f: Face) =>
+  Math.min(f.blur, 400) * f.score * Math.sqrt(f.box.width * f.box.height);
 
 export function rebuildPeople(): void {
   const owner = new Map<string, string>();
@@ -210,7 +301,10 @@ export function rebuildPeople(): void {
     const rej = new Set(p.rejected);
     for (const f of p.faceIDs) if (!rej.has(f) && !owner.has(f)) owner.set(f, p.id);
   }
-  const groups = new Map<string, { personId: string | null; faces: { faceID: string; fileId: string }[] }>();
+  const groups = new Map<
+    string,
+    { personId: string | null; faces: { faceID: string; fileId: string }[] }
+  >();
   for (const c of clusters) {
     const votes = new Map<string, number>();
     for (const f of c.faceIDs) {
@@ -267,9 +361,7 @@ export function rebuildPeople(): void {
       cover: cover!,
     });
   }
-  people.sort(
-    (a, b) => Number(!!b.name) - Number(!!a.name) || b.fileIds.length - a.fileIds.length,
-  );
+  people.sort((a, b) => Number(!!b.name) - Number(!!a.name) || b.fileIds.length - a.fileIds.length);
   set((s) => ({ people, version: s.version + 1 }));
 }
 
@@ -280,10 +372,71 @@ export const faceOf = (faceID: string): { face: Face; width: number; height: num
   return f && ix ? { face: f, width: ix.width, height: ix.height } : null;
 };
 
+/** One face found in a photo, as the viewer draws it. */
+export interface FileFace {
+  faceID: string;
+  box: Box;
+  /** The person (or unnamed group) the face belongs to; null when it is not in any group. */
+  key: string | null;
+  name: string;
+  /** Whether the face is in a group at all (very small or blurry faces are not). */
+  grouped: boolean;
+}
+
+let lookup: { version: number; byFace: Map<string, PersonView>; grouped: Set<string> } | null =
+  null;
+function lookups() {
+  const version = useFaces.getState().version;
+  if (lookup?.version !== version) {
+    const byFace = new Map<string, PersonView>();
+    for (const p of useFaces.getState().people) for (const f of p.faces) byFace.set(f.faceID, p);
+    lookup = { version, byFace, grouped: new Set(clusters.flatMap((c) => c.faceIDs)) };
+  }
+  return lookup;
+}
+
+/** The faces found in a photo, or null when the photo has not been scanned yet. */
+export function facesOfFile(fileId: string): FileFace[] | null {
+  const ix = indexes.get(fileId);
+  if (!ix) return null;
+  const { byFace, grouped } = lookups();
+  return ix.faces.map((f) => {
+    const p = byFace.get(f.faceID);
+    return {
+      faceID: f.faceID,
+      box: f.box,
+      key: p?.key ?? null,
+      name: p?.name ?? '',
+      grouped: grouped.has(f.faceID),
+    };
+  });
+}
+
+/** The group a face is in (for its photos), or null. */
+export const personOfFace = (faceID: string): PersonView | null =>
+  lookups().byFace.get(faceID) ?? null;
+
+/** Gives the person behind this face a name, creating the person when the face has none yet. */
+export async function nameFace(faceID: string, name: string): Promise<void> {
+  const v = personOfFace(faceID);
+  if (v) await renamePerson(v, name);
+  else
+    await savePerson({
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      faceIDs: [faceID],
+      rejected: [],
+      hidden: false,
+      cover: null,
+    });
+}
+
 async function savePerson(p: Person | null, id = p!.id, deleted = false): Promise<string> {
   if (p && !deleted) persons.set(id, p);
   else persons.delete(id);
-  const bytes = packPerson(p ?? { id, name: '', faceIDs: [], rejected: [], hidden: false, cover: null });
+  const bytes = packPerson(
+    p ?? { id, name: '', faceIDs: [], rejected: [], hidden: false, cover: null },
+  );
   await saveRow({ id, kind: 'person', data: await sealRow(id, bytes), deleted, dirty: 1 });
   rebuildPeople();
   void push().catch(() => undefined);
@@ -362,8 +515,7 @@ function todo(): DFile[] {
   }
   // Photos with no result yet first, then the old preview-based ones; newest first within each.
   return out.sort(
-    (a, b) =>
-      Number(indexes.has(a.id)) - Number(indexes.has(b.id)) || b.sortTime - a.sortTime,
+    (a, b) => Number(indexes.has(a.id)) - Number(indexes.has(b.id)) || b.sortTime - a.sortTime,
   );
 }
 
@@ -386,11 +538,19 @@ async function install(ix: FaceIndex): Promise<void> {
         }
       }
     }
-    const map = (ids: string[]) =>
-      [...new Set(ids.flatMap((f) => (fileOf(f) !== ix.fileId ? [f] : moved.has(f) ? [moved.get(f)!] : [])))];
+    const map = (ids: string[]) => [
+      ...new Set(
+        ids.flatMap((f) => (fileOf(f) !== ix.fileId ? [f] : moved.has(f) ? [moved.get(f)!] : [])),
+      ),
+    ];
     for (const p of [...persons.values()]) {
       const mentions = (ids: string[]) => ids.some((f) => fileOf(f) === ix.fileId);
-      if (!mentions(p.faceIDs) && !mentions(p.rejected) && !(p.cover && fileOf(p.cover) === ix.fileId)) continue;
+      if (
+        !mentions(p.faceIDs) &&
+        !mentions(p.rejected) &&
+        !(p.cover && fileOf(p.cover) === ix.fileId)
+      )
+        continue;
       const np: Person = {
         ...p,
         faceIDs: map(p.faceIDs),
@@ -398,12 +558,24 @@ async function install(ix: FaceIndex): Promise<void> {
         cover: p.cover && fileOf(p.cover) === ix.fileId ? (moved.get(p.cover) ?? null) : p.cover,
       };
       persons.set(p.id, np);
-      await saveRow({ id: p.id, kind: 'person', data: await sealRow(p.id, packPerson(np)), deleted: false, dirty: 1 });
+      await saveRow({
+        id: p.id,
+        kind: 'person',
+        data: await sealRow(p.id, packPerson(np)),
+        deleted: false,
+        dirty: 1,
+      });
     }
   }
   indexes.set(ix.fileId, ix);
   for (const f of ix.faces) faceById.set(f.faceID, f);
-  await saveRow({ id: ix.fileId, kind: 'index', data: await sealRow(ix.fileId, packIndex(ix)), deleted: false, dirty: 1 });
+  await saveRow({
+    id: ix.fileId,
+    kind: 'index',
+    data: await sealRow(ix.fileId, packIndex(ix)),
+    deleted: false,
+    dirty: 1,
+  });
 }
 
 /** Puts every face that is not in a group yet into one (this device's own groups). */
@@ -529,6 +701,22 @@ export async function rescanPerson(
   };
 }
 
+/** Finds the faces in one photo (or again), from the full-size original. Returns how many. */
+export async function scanFile(fileId: string): Promise<number> {
+  const file = visibleFile(fileId);
+  if (!useFaces.getState().enabled || !loaded)
+    throw new Error('Turn on People first, in the People tab.');
+  if (!file || file.kind !== 'image') throw new Error('Only photos can be scanned.');
+  if (file.sizePlain > MAX_ORIGINAL) throw new Error('This photo is too large to scan.');
+  runner ??= new FaceRunner();
+  await runner.start();
+  const ix = { ...(await runner.index(file.id, await readBlob(file))), full: true };
+  await install(ix);
+  await clusterPass();
+  void push().catch(() => undefined);
+  return ix.faces.length;
+}
+
 let loaded = false;
 
 /**
@@ -536,7 +724,12 @@ let loaded = false;
  * download, and the best quality. Anything that cannot be done here is left to the regular scan.
  */
 export async function scanUploaded(fileId: string, file: Blob): Promise<void> {
-  if (!useFaces.getState().enabled || !loaded || indexes.has(fileId) || !file.type.startsWith('image/'))
+  if (
+    !useFaces.getState().enabled ||
+    !loaded ||
+    indexes.has(fileId) ||
+    !file.type.startsWith('image/')
+  )
     return;
   if (file.size > 40_000_000) return;
   try {
@@ -598,6 +791,7 @@ export async function resetFaces(): Promise<void> {
   persons = new Map();
   faceById = new Map();
   clusters = [];
+  notSame = [];
   failed.clear();
   loaded = true;
   set({ people: [], scanned: 0, total: 0, phase: 'off' });
@@ -612,6 +806,7 @@ onLock(() => {
   persons = new Map();
   faceById = new Map();
   clusters = [];
+  notSame = [];
   failed.clear();
   loaded = false;
   set({ people: [], phase: useFaces.getState().enabled ? 'idle' : 'off', scanned: 0, total: 0 });

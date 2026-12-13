@@ -1,11 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { askConfirm, askText } from '../../components/dialogs';
 import { Icon } from '../../components/icons';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { FileTile } from '../../components/Tiles';
 import { useDrive } from '../../lib/drive/store';
 import {
+  acceptSuggestion,
+  dismissSuggestion,
+  findSuggestions,
   hidePerson,
   mergePeople,
   removeFace,
@@ -14,6 +17,7 @@ import {
   setCover,
   useFaces,
   type PersonView,
+  type Suggestion,
 } from '../../lib/faces/store';
 import { MobileViewer } from '../browser/MobileViewer';
 import { Preview } from '../browser/Preview';
@@ -36,6 +40,76 @@ function PersonCard({ p, onOpen }: { p: PersonView; onOpen: () => void }) {
   );
 }
 
+/** "Are these the same person?" cards, one at a time with dots, shown only when there are any. */
+function SuggestionCards({ items }: { items: Suggestion[] }) {
+  const toast = useDrive((s) => s.setToast);
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  if (items.length === 0) return null;
+  const side = (p: PersonView) => (
+    <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+      <FaceCrop fileId={p.cover.fileId} faceID={p.cover.faceID} className="w-full max-w-[104px]" />
+      <span className="w-full truncate text-sm font-medium">{label(p)}</span>
+      <span className="-mt-1 text-xs text-sub">{p.fileIds.length} photos</span>
+    </div>
+  );
+  const answer = async (s: Suggestion, same: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (same) {
+        await acceptSuggestion(s);
+        toast('Merged.');
+      } else await dismissSuggestion(s);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mt-3" aria-label="Suggestions">
+      <div
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none]"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setAt(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+        }}
+      >
+        {items.map((s) => (
+          <div key={s.id} className="w-full flex-none snap-center rounded-3xl bg-paper2 p-4">
+            <div className="mb-3 text-[15px] font-semibold">Are these the same person?</div>
+            <div className="flex items-start gap-4">
+              {side(s.a)}
+              {side(s.b)}
+            </div>
+            <div className="mt-4 flex gap-3">
+              <button className="btn flex-1" disabled={busy} onClick={() => void answer(s, false)}>
+                No
+              </button>
+              <button
+                className="btn btn-primary flex-1"
+                disabled={busy}
+                onClick={() => void answer(s, true)}
+              >
+                Yes, merge
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {items.length > 1 && (
+        <div className="mt-2 flex justify-center gap-1.5" aria-hidden>
+          {items.map((s, i) => (
+            <span
+              key={s.id}
+              className={`size-1.5 rounded-full ${i === Math.min(at, items.length - 1) ? 'bg-ink' : 'bg-ink/25'}`}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** The People tab: everyone the scan found, named people first. Archived people are kept apart. */
 export function PeopleScreen({ mobile }: { mobile: boolean }) {
   const { enabled, people, phase } = useFaces();
@@ -43,11 +117,16 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
   const archivedCount = people.filter((p) => p.hidden).length;
+  const version = useFaces((s) => s.version);
+  // `version` also changes when a pair is answered, so the list refreshes.
+  const suggestions = useMemo(() => findSuggestions(people), [people, version]);
   const scroller = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   // Searching looks through archived people too, so nobody is out of reach.
   const shown = people.filter((p) =>
-    query ? label(p).toLowerCase().includes(query) || p.name.toLowerCase().includes(query) : !p.hidden,
+    query
+      ? label(p).toLowerCase().includes(query) || p.name.toLowerCase().includes(query)
+      : !p.hidden,
   );
 
   // The list fills in after the first paint; put the scroll back once there is something to scroll.
@@ -91,6 +170,7 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
         className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}
       >
         {enabled && <FacesStatus />}
+        {enabled && !query && <SuggestionCards items={suggestions} />}
         {!enabled ? (
           <div className="pt-4">
             <EmptyState icon="people" title="Find people in your photos">
@@ -104,7 +184,10 @@ export function PeopleScreen({ mobile }: { mobile: boolean }) {
               Try another name.
             </EmptyState>
           ) : (
-            <EmptyState icon="people" title={phase === 'idle' ? 'No people yet' : 'Looking for faces…'}>
+            <EmptyState
+              icon="people"
+              title={phase === 'idle' ? 'No people yet' : 'Looking for faces…'}
+            >
               People appear here once a few photos of the same face are found.
             </EmptyState>
           )
@@ -145,7 +228,9 @@ export function ArchivedPeopleScreen({ mobile }: { mobile: boolean }) {
           <h1 className="text-[22px] font-bold tracking-tight">Archived people</h1>
         </div>
       </header>
-      <div className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}>
+      <div
+        className={`min-h-0 flex-1 overflow-auto px-4 pb-28 ${mobile ? '' : 'mx-auto w-full max-w-3xl'}`}
+      >
         {archived.length === 0 ? (
           <EmptyState icon="people" title="No archived people">
             Open a person and choose Archive to keep them out of the main list.
@@ -178,6 +263,15 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
     [person, files],
   );
   const toast = useDrive((s) => s.setToast);
+  const [sp, setSp] = useSearchParams();
+  // Arriving from a face panel in the viewer: open that photo straight away.
+  useEffect(() => {
+    const want = sp.get('open');
+    if (want && photos.some((f) => f.id === want)) {
+      setOpen(want);
+      setSp({}, { replace: true });
+    }
+  }, [sp, photos, setSp]);
   const [rescan, setRescan] = useState<[number, number] | null>(null);
   const stopRescan = useRef(false);
 
@@ -210,7 +304,11 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
   if (!person)
     return (
       <div className="flex h-full flex-col">
-        <button className="icon-btn m-2 safe-top" aria-label="Back" onClick={() => navigate('/people')}>
+        <button
+          className="icon-btn m-2 safe-top"
+          aria-label="Back"
+          onClick={() => navigate('/people')}
+        >
           <Icon name="back" />
         </button>
         <EmptyState icon="people" title="Person not found">
@@ -246,6 +344,7 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
     id: open ?? '',
     onChange: setOpen,
     onClose: () => setOpen(null),
+    highlightKey: person?.key,
     onRename: noop,
     onMove: noop,
     onShare: noop,
@@ -257,7 +356,11 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
         <div className="flex h-14 items-center gap-1 px-2">
           {selecting ? (
             <>
-              <button className="icon-btn" aria-label="Clear selection" onClick={() => setSel(new Set())}>
+              <button
+                className="icon-btn"
+                aria-label="Clear selection"
+                onClick={() => setSel(new Set())}
+              >
                 <Icon name="close" />
               </button>
               <span className="flex-1 text-lg font-semibold">{sel.size} selected</span>
@@ -281,7 +384,9 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
                 className="btn btn-text text-accent"
                 onClick={() => {
                   void Promise.all(
-                    person.faces.filter((f) => sel.has(f.fileId)).map((f) => removeFace(person, f.faceID)),
+                    person.faces
+                      .filter((f) => sel.has(f.fileId))
+                      .map((f) => removeFace(person, f.faceID)),
                   );
                   setSel(new Set());
                 }}
@@ -294,7 +399,10 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
               <button className="icon-btn" aria-label="Back" onClick={() => navigate('/people')}>
                 <Icon name="back" />
               </button>
-              <button className="min-w-0 flex-1 truncate text-left text-[24px] font-bold" onClick={() => void rename()}>
+              <button
+                className="min-w-0 flex-1 truncate text-left text-[24px] font-bold"
+                onClick={() => void rename()}
+              >
                 {person.name || <span className="text-sub">Add a name</span>}
               </button>
               <button className="icon-btn" aria-label="More" onClick={() => setMenu(true)}>
@@ -377,7 +485,9 @@ export function PersonScreen({ mobile }: { mobile: boolean }) {
                   p={p}
                   onOpen={() => {
                     setMerging(false);
-                    void mergePeople(person, p).then((id) => navigate(`/people/${id}`, { replace: true }));
+                    void mergePeople(person, p).then((id) =>
+                      navigate(`/people/${id}`, { replace: true }),
+                    );
                   }}
                 />
               ))}
