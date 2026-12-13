@@ -13,6 +13,7 @@ import { EmptyState } from './Trash';
 import { lockFolder, removeFolderLock, unlockFolder } from '../../lib/folderLock';
 import { useBrowser } from './useBrowser';
 import { PeopleMatches } from '../people/PeopleMatches';
+import { PeopleStrip } from '../people/PeopleStrip';
 
 /** Phone Files and Search screens: edge-to-edge gallery, long-press to select, bottom action bar. */
 export function MobileDrive({ starred = false }: { starred?: boolean }) {
@@ -110,6 +111,7 @@ export function MobileDrive({ starred = false }: { starred?: boolean }) {
 
       <div className="min-h-0 flex-1 overflow-auto pb-28" aria-label="Contents">
         <PeopleMatches query={v.query} />
+        {!v.current && !starred && !v.query.trim() && !selecting && <PeopleStrip />}
         {v.gated ? (
           <EmptyState icon="lock" title="This folder is locked">
             <p className="mb-5">Enter your master password to open it.</p>

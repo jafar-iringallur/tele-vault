@@ -15,6 +15,7 @@ import { Preview } from './Preview';
 import { EmptyState } from './Trash';
 import { useBrowser, type Entry } from './useBrowser';
 import { PeopleMatches } from '../people/PeopleMatches';
+import { PeopleStrip } from '../people/PeopleStrip';
 
 export function DesktopDrive({ starred = false }: { starred?: boolean }) {
   const { folderId: param } = useParams();
@@ -234,6 +235,7 @@ export function DesktopDrive({ starred = false }: { starred?: boolean }) {
         onClick={(e) => e.target === e.currentTarget && v.clearSel()}
       >
         <PeopleMatches query={v.query} />
+        {!v.current && !starred && !v.query.trim() && <PeopleStrip compact />}
         {v.gated ? (
           <EmptyState icon="lock" title="This folder is locked">
             <p className="mb-5">Enter your master password to open it.</p>

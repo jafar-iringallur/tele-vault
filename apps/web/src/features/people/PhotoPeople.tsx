@@ -136,7 +136,7 @@ function FaceBox({
       // Keep the picture's own zoom and pan gestures out of the way of a tap on a face.
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => onSelect(face.faceID)}
-      className="pointer-events-auto absolute rounded-md"
+      className="pointer-events-auto absolute rounded-xl"
       style={{
         left: `${x * 100}%`,
         top: `${y * 100}%`,
@@ -169,7 +169,7 @@ function Thumb({ file, onClick }: { file: DFile; onClick: () => void }) {
     <button
       onClick={onClick}
       aria-label={file.name}
-      className="size-16 flex-none overflow-hidden rounded-xl bg-fill"
+      className="size-16 flex-none overflow-hidden rounded-2xl bg-fill"
     >
       {url && <img src={url} alt="" draggable={false} className="size-full object-cover" />}
     </button>

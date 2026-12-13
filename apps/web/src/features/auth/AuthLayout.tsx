@@ -66,6 +66,11 @@ export function AuthLayout({
             TeleVault
           </div>
           <Art className="mx-auto my-2 h-36" />
+          <h2 className="mt-1 text-[32px] leading-[1.05] font-extrabold tracking-tight">
+            Private by design.
+            <br />
+            <span className="opacity-80">Yours alone.</span>
+          </h2>
         </div>
         <div className="safe-bottom -mt-2 flex flex-1 flex-col rounded-t-[36px] bg-bg px-6 pt-7 pb-8">
           <h1 className="text-[30px] leading-9 font-extrabold tracking-tight">{title}</h1>
