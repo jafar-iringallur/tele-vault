@@ -47,7 +47,7 @@ jobs:
           VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}', github.run_number) }}
         run: ./gradlew assembleRelease --no-daemon
       - run: cp apps/android/android/app/build/outputs/apk/release/app-release.apk TeleVault.apk
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         if: github.ref_type == 'tag'
         with:
           files: TeleVault.apk
